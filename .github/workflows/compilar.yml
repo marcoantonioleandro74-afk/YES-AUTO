@@ -95,48 +95,67 @@ jobs:
           import android.app.Activity;
           import android.os.Bundle;
           import android.graphics.Typeface;
+          import android.view.View;
           import android.widget.*;
 
           public class MainActivity extends Activity {
-              EditText empresa, inicio, fim, valor;
+              EditText valor, distancia;
+              Spinner modo;
 
               public void onCreate(Bundle b) {
                   super.onCreate(b);
                   LinearLayout tela = new LinearLayout(this);
                   tela.setOrientation(1);
-                  tela.setPadding(32,32,32,32);
+                  tela.setPadding(40,40,40,40);
 
                   TextView titulo = new TextView(this);
-                  titulo.setText("SIM AUTO");
+                  titulo.setText("YES-AUTO");
                   titulo.setTextSize(28);
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
 
-                  TextView info = new TextView(this);
-                  info.setText("Filtros de oportunidades - Yes Entregas");
-                  tela.addView(info);
+                  TextView subtitulo = new TextView(this);
+                  subtitulo.setText("Configuração de análise de oportunidades");
+                  tela.addView(subtitulo);
 
-                  empresa = campo(tela,"Empresa","Vital Farma");
-                  inicio = campo(tela,"Horário inicial","11:30");
-                  fim = campo(tela,"Horário final","16:30");
-                  valor = campo(tela,"Valor mínimo (R$)","21,00");
+                  valor = campo(tela, "Valor mínimo (R$)", "15");
+                  distancia = campo(tela, "Distância máxima (km)", "Sem limite");
+
+                  TextView labelModo = new TextView(this);
+                  labelModo.setText("Modo de operação");
+                  tela.addView(labelModo);
+
+                  modo = new Spinner(this);
+                  String[] modos = {"Analisar e alertar", "Somente analisar"};
+                  modo.setAdapter(new ArrayAdapter<String>(this,
+                      android.R.layout.simple_spinner_dropdown_item, modos));
+                  tela.addView(modo);
+
+                  android.content.SharedPreferences prefs = getSharedPreferences("YES_AUTO",0);
+                  valor.setText(prefs.getString("valor","15"));
+                  distancia.setText(prefs.getString("distancia","Sem limite"));
+                  modo.setSelection(prefs.getInt("modo",0));
 
                   Button salvar = new Button(this);
                   salvar.setText("SALVAR CONFIGURAÇÕES");
                   tela.addView(salvar);
-
                   salvar.setOnClickListener(v -> {
-                      getSharedPreferences("SIM",0).edit()
-                          .putString("empresa",empresa.getText().toString())
-                          .putString("inicio",inicio.getText().toString())
-                          .putString("fim",fim.getText().toString())
-                          .putString("valor",valor.getText().toString())
+                      String vMin = valor.getText().toString().trim().replace(",", ".");
+                      if (vMin.isEmpty()) {
+                          valor.setError("Informe o valor mínimo");
+                          return;
+                      }
+                      prefs.edit()
+                          .putString("valor",vMin)
+                          .putString("distancia",distancia.getText().toString().trim())
+                          .putInt("modo",modo.getSelectedItemPosition())
                           .apply();
                       Toast.makeText(this,"Configurações salvas",Toast.LENGTH_SHORT).show();
                   });
 
                   TextView aviso = new TextView(this);
-                  aviso.setText("Versão inicial. Os filtros são configuráveis, mas ainda não monitoram notificações nem aceitam pedidos automaticamente. O aceite permanece manual.");
+                  aviso.setPadding(0,32,0,0);
+                  aviso.setText("Estado: configuração local salva. Esta versão ainda não lê notificações do Yes Entregas nem aceita corridas. O modo alerta só ficará operacional quando a integração de notificações for implementada e autorizada pelo usuário. O aceite permanece manual.");
                   tela.addView(aviso);
                   setContentView(tela);
               }
