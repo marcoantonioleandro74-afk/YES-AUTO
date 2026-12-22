@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 7
-                  versionName '1.6'
+                  versionCode 8
+                  versionName '1.7'
               }
           }
           EOF
@@ -74,7 +74,7 @@ jobs:
               <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:label="YES-AUTO 1.6">
+                  android:label="YES-AUTO 1.7">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -125,12 +125,12 @@ jobs:
                   tela.setPadding(36,36,36,36);
 
                   TextView titulo = new TextView(this);
-                  titulo.setText("YES-AUTO 1.6");
+                  titulo.setText("YES-AUTO 1.7");
                   titulo.setTextSize(28);
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 1.6 | compilação 7 | diagnóstico ativo");
+                  build.setText("Versão 1.7 | compilação 8 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -295,8 +295,19 @@ jobs:
                   if (amount < min) { logYes(full+"\nValor: "+amount+" | Ignorado: abaixo do mínimo "+min); return; }
                   logYes(full+"\nValor: "+amount+" | Alerta solicitado");
 
-                  if ("sim".equals(p.getString("mode","manual"))) { logYes("SIMULAÇÃO: oferta elegível de R$ "+amount+"; nenhum aceite realizado"); return; }
+                  if ("sim".equals(p.getString("mode","manual"))) { logYes("SIMULAÇÃO: oferta elegível de R$ "+amount+"; nenhum aceite realizado"); simulationAlert(amount,title); return; }
                   showAlert(title, body, amount);
+              }
+
+
+              private void simulationAlert(double amount,String detail) {
+                  NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+                  if(nm==null)return;
+                  if(Build.VERSION.SDK_INT>=26) nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Alertas YES-AUTO",NotificationManager.IMPORTANCE_HIGH));
+                  String msg=String.format(java.util.Locale.US,"R$ %.2f atende aos filtros. Nenhum aceite foi enviado.",amount);
+                  Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
+                  b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("SIMULAÇÃO — seria aceito").setContentText(msg).setStyle(new Notification.BigTextStyle().bigText(msg+" "+(detail==null?"":detail))).setAutoCancel(true);
+                  nm.notify((int)(System.currentTimeMillis()&0x7fffffff),b.build());
               }
 
               private String string(CharSequence c) { return c == null ? "" : c.toString(); }
@@ -389,7 +400,7 @@ jobs:
                   long now=android.os.SystemClock.elapsedRealtime();
                   if(value.equals(last)&&now-lastTime<30000)return;
                   last=value;lastTime=now;
-                  if("sim".equals(p.getString("mode","manual"))){p.edit().putString("screenLog","SIMULAÇÃO: "+value+" seria elegível; nenhum aceite realizado").apply();return;}
+                  if("sim".equals(p.getString("mode","manual"))){p.edit().putString("screenLog","SIMULAÇÃO: "+value+" seria elegível; nenhum aceite realizado").apply(); simulationAlert(amount,"Oferta detectada na tela"); return;}
                   NotificationManager nm=getSystemService(NotificationManager.class);
                   nm.createNotificationChannel(new NotificationChannel("yes_auto_alertas","Alertas YES-AUTO",NotificationManager.IMPORTANCE_HIGH));
                   if(!nm.areNotificationsEnabled()){p.edit().putString("screenLog",value+"; alertas bloqueados").apply();return;}
@@ -412,12 +423,12 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='1.6'" apk-info.txt
-          cp "$APK" YES-AUTO-v1.6.apk
+          grep -F "versionName='1.7'" apk-info.txt
+          cp "$APK" YES-AUTO-v1.7.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v1.6
-          path: YES-AUTO-v1.6.apk
+          name: YES-AUTO-v1.7
+          path: YES-AUTO-v1.7.apk
           if-no-files-found: error
