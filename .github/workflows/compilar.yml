@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 5
-                  versionName '1.4'
+                  versionCode 6
+                  versionName '1.5'
               }
           }
           EOF
@@ -74,7 +74,7 @@ jobs:
               <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:label="YES-AUTO 1.4">
+                  android:label="YES-AUTO 1.5">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -91,6 +91,10 @@ jobs:
                       <intent-filter>
                           <action android:name="android.service.notification.NotificationListenerService"/>
                       </intent-filter>
+                  </service>
+                  <service android:name=".ScreenMonitor" android:label="YES-AUTO - leitura de ofertas" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+                      <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+                      <meta-data android:name="android.accessibilityservice" android:resource="@xml/screen_monitor"/>
                   </service>
               </application>
           </manifest>
@@ -121,12 +125,12 @@ jobs:
                   tela.setPadding(36,36,36,36);
 
                   TextView titulo = new TextView(this);
-                  titulo.setText("YES-AUTO 1.4");
+                  titulo.setText("YES-AUTO 1.5");
                   titulo.setTextSize(28);
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 1.4 | compilação 5 | diagnóstico ativo");
+                  build.setText("Versão 1.5 | compilação 6 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -170,6 +174,10 @@ jobs:
                   tela.addView(acesso);
                   acesso.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
+                  Button screen = new Button(this);
+                  screen.setText("ATIVAR LEITURA DE TELA");
+                  tela.addView(screen);
+                  screen.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
                   status = new TextView(this);
                   status.setPadding(0,24,0,12);
                   tela.addView(status);
@@ -192,7 +200,7 @@ jobs:
                   });
 
                   TextView instrucoes = new TextView(this);
-                  instrucoes.setText("Como ativar:\n1. Salve o valor mínimo (R$ 8).\n2. Toque em ATIVAR ACESSO ÀS NOTIFICAÇÕES.\n3. Na lista do Android, habilite YES-AUTO.\n4. Volte ao app e deixe as notificações do Yes Entregas ativadas.\n\nO app procura valores escritos como R$ 15,00 nas notificações e avisa quando atingem o mínimo. Não lê telas, não entra na conta e não aceita pedidos. O aceite continua manual. A distância não é filtrada nesta versão.");
+                  instrucoes.setText("Como ativar:\n1. Salve o valor mínimo (R$ 8).\n2. Toque em ATIVAR ACESSO ÀS NOTIFICAÇÕES.\n3. Na lista do Android, habilite YES-AUTO.\n4. Volte ao app e deixe as notificações do Yes Entregas ativadas.\n\nO app procura valores escritos como R$ 15,00 nas notificações e avisa quando atingem o mínimo. Com a acessibilidade autorizada, lê apenas ofertas do Yes. Não entra na conta e não aceita pedidos. O aceite continua manual. A distância não é filtrada nesta versão.");
                   instrucoes.setPadding(0,8,0,0);
                   tela.addView(instrucoes);
                   ScrollView scroll = new ScrollView(this);
@@ -212,7 +220,7 @@ jobs:
               private void atualizarStatus() {
                   if (status == null) return;
                   android.content.SharedPreferences p = getSharedPreferences("YES_AUTO",0);
-                  if (diagnostico != null) diagnostico.setText("Conexão real: " + (NotificationMonitorService.connected ? "CONECTADO" : "DESCONECTADO") + "\nEventos recebidos: " + p.getInt("count",0) + "\nÚltima origem: " + p.getString("lastSource","Nenhuma") + "\n\nÚltimo evento Yes:\n" + p.getString("lastYes","Nenhum"));
+                  if (diagnostico != null) diagnostico.setText("Leitura de tela: "+(ScreenMonitor.connected?"CONECTADA":"DESCONECTADA")+"\nÚltima leitura: "+p.getString("screenLog","Nenhuma")+"\nConexão real: " + (NotificationMonitorService.connected ? "CONECTADO" : "DESCONECTADO") + "\nEventos recebidos: " + p.getInt("count",0) + "\nÚltima origem: " + p.getString("lastSource","Nenhuma") + "\n\nÚltimo evento Yes:\n" + p.getString("lastYes","Nenhum"));
                   String enabled = Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
                   boolean ok = enabled != null && enabled.contains(getPackageName());
                   status.setText((ok ? "Status: acesso às notificações ATIVADO" : "Status: falta ativar o acesso às notificações") + "\nAlertas: " + (((android.app.NotificationManager)getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled() ? "permitidos" : "bloqueados"));
@@ -304,6 +312,79 @@ jobs:
           }
           EOF
 
+          mkdir -p app/src/main/res/xml
+          cat > app/src/main/res/xml/screen_monitor.xml <<'EOF'
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:notificationTimeout="100"
+              android:canRetrieveWindowContent="true"/>
+          EOF
+          cat > app/src/main/java/br/prototipo/simauto/ScreenMonitor.java <<'EOF'
+          package br.prototipo.simauto;
+          import android.accessibilityservice.AccessibilityService;
+          import android.view.accessibility.AccessibilityEvent;
+          import android.view.accessibility.AccessibilityNodeInfo;
+          import android.app.*;
+          import java.util.regex.*;
+          import java.util.Locale;
+          public class ScreenMonitor extends AccessibilityService {
+              static volatile boolean connected;
+              private String last = "";
+              private long lastTime;
+              @Override protected void onServiceConnected(){ connected=true; }
+              @Override public void onDestroy(){ connected=false; super.onDestroy(); }
+              @Override public boolean onUnbind(android.content.Intent i){ connected=false; return super.onUnbind(i); }
+              @Override public void onInterrupt(){}
+              private boolean isYes(String pkg){
+                  try {
+                      String label=getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg,0)).toString();
+                      return (label+" "+pkg).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","").contains("yesentrega") || label.trim().equalsIgnoreCase("Yes!");
+                  } catch(Exception e){return false;}
+              }
+              private void collect(AccessibilityNodeInfo n,StringBuilder b,int depth){
+                  if(n==null || depth>35 || b.length()>12000)return;
+                  if(n.getText()!=null)b.append(n.getText()).append(' ');
+                  if(n.getContentDescription()!=null)b.append(n.getContentDescription()).append(' ');
+                  for(int i=0;i<n.getChildCount();i++){
+                      AccessibilityNodeInfo c=n.getChild(i);
+                      if(c!=null){try{collect(c,b,depth+1);}finally{c.recycle();}}
+                  }
+              }
+              @Override public void onAccessibilityEvent(AccessibilityEvent e){
+                  if(e==null || e.getPackageName()==null || !isYes(e.getPackageName().toString()))return;
+                  AccessibilityNodeInfo root=getRootInActiveWindow();
+                  if(root==null)return;
+                  StringBuilder b=new StringBuilder();
+                  try{
+                      if(root.getPackageName()==null || !isYes(root.getPackageName().toString()))return;
+                      collect(root,b,0);
+                  }finally{root.recycle();}
+                  String t=b.toString(), lower=t.toLowerCase(Locale.ROOT);
+                  android.content.SharedPreferences p=getSharedPreferences("YES_AUTO",0);
+                  if(!lower.contains("nova corrida") && !(lower.contains("aceitar") && lower.contains("recusar"))) {
+                      last="";
+                      p.edit().putString("screenLog","Yes detectado; aguardando tela de oferta").apply();return;
+                  }
+                  Matcher m=Pattern.compile("R\\$\\s*([0-9]+(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+\\.[0-9]{2}|[0-9]+)").matcher(t);
+                  if(!m.find()){p.edit().putString("screenLog","Oferta detectada; valor não acessível").apply();return;}
+                  String raw=m.group(1); if(raw.contains(","))raw=raw.replace(".","").replace(",",".");
+                  double amount,min;
+                  try{amount=Double.parseDouble(raw);min=Double.parseDouble(p.getString("valor","8"));}catch(Exception ex){return;}
+                  String value=String.format(new Locale("pt","BR"),"R$ %.2f",amount);
+                  if(amount<min){p.edit().putString("screenLog",value+" abaixo do mínimo").apply();return;}
+                  long now=android.os.SystemClock.elapsedRealtime();
+                  if(value.equals(last)&&now-lastTime<30000)return;
+                  last=value;lastTime=now;
+                  NotificationManager nm=getSystemService(NotificationManager.class);
+                  nm.createNotificationChannel(new NotificationChannel("yes_auto_alertas","Alertas YES-AUTO",NotificationManager.IMPORTANCE_HIGH));
+                  if(!nm.areNotificationsEnabled()){p.edit().putString("screenLog",value+"; alertas bloqueados").apply();return;}
+                  nm.notify(151,new Notification.Builder(this,"yes_auto_alertas").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("YES-AUTO: oferta na tela").setContentText(value+" - aceite manual").setAutoCancel(true).build());
+                  p.edit().putString("screenLog",value+"; alerta solicitado").apply();
+              }
+          }
+          EOF
+
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -317,12 +398,12 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='1.4'" apk-info.txt
-          cp "$APK" YES-AUTO-v1.4.apk
+          grep -F "versionName='1.5'" apk-info.txt
+          cp "$APK" YES-AUTO-v1.5.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v1.4
-          path: YES-AUTO-v1.4.apk
+          name: YES-AUTO-v1.5
+          path: YES-AUTO-v1.5.apk
           if-no-files-found: error
