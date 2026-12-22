@@ -62,14 +62,16 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 2
-                  versionName '1.1'
+                  versionCode 3
+                  versionName '1.2'
               }
           }
           EOF
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="YES-AUTO">
@@ -166,12 +168,23 @@ jobs:
                   status = new TextView(this);
                   status.setPadding(0,24,0,12);
                   tela.addView(status);
+                  Button teste = new Button(this);
+                  teste.setText("TESTAR ALERTA");
+                  tela.addView(teste);
+                  teste.setOnClickListener(v -> {
+                      android.app.NotificationManager nm = (android.app.NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+                      nm.createNotificationChannel(new android.app.NotificationChannel("yes_auto_alertas","Alertas YES-AUTO",android.app.NotificationManager.IMPORTANCE_HIGH));
+                      nm.notify(100,new android.app.Notification.Builder(this,"yes_auto_alertas").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("YES-AUTO: teste").setContentText("Simulação de oportunidade de R$ 20,00").setAutoCancel(true).build());
+                  });
 
                   TextView instrucoes = new TextView(this);
                   instrucoes.setText("Como ativar:\n1. Salve o valor mínimo (R$ 15).\n2. Toque em ATIVAR ACESSO ÀS NOTIFICAÇÕES.\n3. Na lista do Android, habilite YES-AUTO.\n4. Volte ao app e deixe as notificações do Yes Entregas ativadas.\n\nO app procura valores escritos como R$ 15,00 nas notificações e avisa quando atingem o mínimo. Não lê telas, não entra na conta e não aceita pedidos. O aceite continua manual. A distância não é filtrada nesta versão.");
                   instrucoes.setPadding(0,8,0,0);
                   tela.addView(instrucoes);
-                  setContentView(tela);
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.addView(tela);
+                  setContentView(scroll);
+                  if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 101);
                   atualizarStatus();
               }
 
@@ -184,7 +197,7 @@ jobs:
                   if (status == null) return;
                   String enabled = Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
                   boolean ok = enabled != null && enabled.contains(getPackageName());
-                  status.setText(ok ? "Status: acesso às notificações ATIVADO" : "Status: falta ativar o acesso às notificações");
+                  status.setText((ok ? "Status: acesso às notificações ATIVADO" : "Status: falta ativar o acesso às notificações") + "\nAlertas: " + (((android.app.NotificationManager)getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled() ? "permitidos" : "bloqueados"));
               }
           }
           EOF
@@ -208,6 +221,11 @@ jobs:
 
               @Override public void onNotificationPosted(StatusBarNotification sbn) {
                   if (sbn == null || getPackageName().equals(sbn.getPackageName())) return;
+                  android.content.pm.PackageManager pm = getPackageManager();
+                  String appLabel;
+                  try { appLabel = pm.getApplicationLabel(pm.getApplicationInfo(sbn.getPackageName(),0)).toString(); }
+                  catch (Exception ex) { return; }
+                  if (!appLabel.toLowerCase(java.util.Locale.ROOT).contains("yes entregas")) return;
                   Notification n = sbn.getNotification();
                   if (n == null || n.extras == null) return;
                   Bundle e = n.extras;
