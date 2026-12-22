@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 6
-                  versionName '1.5'
+                  versionCode 7
+                  versionName '1.6'
               }
           }
           EOF
@@ -74,7 +74,7 @@ jobs:
               <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:label="YES-AUTO 1.5">
+                  android:label="YES-AUTO 1.6">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -125,12 +125,12 @@ jobs:
                   tela.setPadding(36,36,36,36);
 
                   TextView titulo = new TextView(this);
-                  titulo.setText("YES-AUTO 1.5");
+                  titulo.setText("YES-AUTO 1.6");
                   titulo.setTextSize(28);
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 1.5 | compilação 6 | diagnóstico ativo");
+                  build.setText("Versão 1.6 | compilação 7 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -153,6 +153,16 @@ jobs:
                   distancia.setText("Distância máxima: sem limite");
                   distancia.setPadding(0,12,0,12);
                   tela.addView(distancia);
+                  RadioGroup modos = new RadioGroup(this);
+                  String[] nomes = {"Manual - alertar", "Simulação de aceite automático", "Desativado"};
+                  String[] keys = {"manual","sim","off"};
+                  for(int i=0;i<3;i++){
+                      RadioButton rb = new RadioButton(this);
+                      rb.setId(700+i); rb.setText(nomes[i]); modos.addView(rb);
+                      if(keys[i].equals(prefs.getString("mode","manual"))) modos.check(700+i);
+                  }
+                  modos.setOnCheckedChangeListener((g,id)->{if(id>=700 && id<=702) prefs.edit().putString("mode",keys[id-700]).apply();});
+                  tela.addView(modos);
 
                   Button salvar = new Button(this);
                   salvar.setText("SALVAR CONFIGURAÇÕES");
@@ -251,6 +261,7 @@ jobs:
               private String now() { return new java.text.SimpleDateFormat("dd/MM HH:mm:ss",java.util.Locale.getDefault()).format(new java.util.Date()); }
               private void logYes(String msg) { getSharedPreferences("YES_AUTO",0).edit().putString("lastYes",now()+" "+msg).apply(); }
               @Override public void onNotificationPosted(StatusBarNotification sbn) {
+                  if ("off".equals(getSharedPreferences("YES_AUTO",0).getString("mode","manual"))) return;
                   if (sbn == null || getPackageName().equals(sbn.getPackageName())) return;
                   android.content.pm.PackageManager pm = getPackageManager();
                   String appLabel;
@@ -284,6 +295,7 @@ jobs:
                   if (amount < min) { logYes(full+"\nValor: "+amount+" | Ignorado: abaixo do mínimo "+min); return; }
                   logYes(full+"\nValor: "+amount+" | Alerta solicitado");
 
+                  if ("sim".equals(p.getString("mode","manual"))) { logYes("SIMULAÇÃO: oferta elegível de R$ "+amount+"; nenhum aceite realizado"); return; }
                   showAlert(title, body, amount);
               }
 
@@ -352,6 +364,7 @@ jobs:
                   }
               }
               @Override public void onAccessibilityEvent(AccessibilityEvent e){
+                  if("off".equals(getSharedPreferences("YES_AUTO",0).getString("mode","manual")))return;
                   if(e==null || e.getPackageName()==null || !isYes(e.getPackageName().toString()))return;
                   AccessibilityNodeInfo root=getRootInActiveWindow();
                   if(root==null)return;
@@ -376,6 +389,7 @@ jobs:
                   long now=android.os.SystemClock.elapsedRealtime();
                   if(value.equals(last)&&now-lastTime<30000)return;
                   last=value;lastTime=now;
+                  if("sim".equals(p.getString("mode","manual"))){p.edit().putString("screenLog","SIMULAÇÃO: "+value+" seria elegível; nenhum aceite realizado").apply();return;}
                   NotificationManager nm=getSystemService(NotificationManager.class);
                   nm.createNotificationChannel(new NotificationChannel("yes_auto_alertas","Alertas YES-AUTO",NotificationManager.IMPORTANCE_HIGH));
                   if(!nm.areNotificationsEnabled()){p.edit().putString("screenLog",value+"; alertas bloqueados").apply();return;}
@@ -398,12 +412,12 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='1.5'" apk-info.txt
-          cp "$APK" YES-AUTO-v1.5.apk
+          grep -F "versionName='1.6'" apk-info.txt
+          cp "$APK" YES-AUTO-v1.6.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v1.5
-          path: YES-AUTO-v1.5.apk
+          name: YES-AUTO-v1.6
+          path: YES-AUTO-v1.6.apk
           if-no-files-found: error
