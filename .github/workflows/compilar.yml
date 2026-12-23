@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 9
-                  versionName '1.8'
+                  versionCode 10
+                  versionName '1.9'
               }
           }
           EOF
@@ -74,7 +74,7 @@ jobs:
               <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:label="YES-AUTO 1.8">
+                  android:label="YES-AUTO 1.9">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -125,12 +125,12 @@ jobs:
                   tela.setPadding(36,36,36,36);
 
                   TextView titulo = new TextView(this);
-                  titulo.setText("YES-AUTO 1.8");
+                  titulo.setText("YES-AUTO 1.9");
                   titulo.setTextSize(28);
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 1.8 | compilação 9 | diagnóstico ativo");
+                  build.setText("Versão 1.9 | compilação 10 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -341,6 +341,7 @@ jobs:
               android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
               android:accessibilityFeedbackType="feedbackGeneric"
               android:notificationTimeout="100"
+              android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
               android:canRetrieveWindowContent="true"/>
           EOF
           cat > app/src/main/java/br/prototipo/simauto/ScreenMonitor.java <<'EOF'
@@ -374,22 +375,32 @@ jobs:
                       if(c!=null){try{collect(c,b,depth+1);}finally{c.recycle();}}
                   }
               }
+              private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+              private final Runnable retry=()->scan();
               @Override public void onAccessibilityEvent(AccessibilityEvent e){
-                  if("off".equals(getSharedPreferences("YES_AUTO",0).getString("mode","manual")))return;
                   if(e==null || e.getPackageName()==null || !isYes(e.getPackageName().toString()))return;
+                  scan();
+                  handler.removeCallbacks(retry);
+                  handler.postDelayed(retry,150);
+                  handler.postDelayed(retry,350);
+                  handler.postDelayed(retry,700);
+              }
+              private void scan(){
+                  if("off".equals(getSharedPreferences("YES_AUTO",0).getString("mode","manual")))return;
                   AccessibilityNodeInfo root=getRootInActiveWindow();
-                  if(root==null)return;
+                  if(root!=null){try{inspect(root);}finally{root.recycle();}}
+                  for(android.view.accessibility.AccessibilityWindowInfo w:getWindows()){
+                      AccessibilityNodeInfo n=w.getRoot();
+                      if(n!=null){try{inspect(n);}finally{n.recycle();}}
+                  }
+              }
+              private void inspect(AccessibilityNodeInfo root){
+                  if(root.getPackageName()==null || !isYes(root.getPackageName().toString()))return;
                   StringBuilder b=new StringBuilder();
-                  try{
-                      if(root.getPackageName()==null || !isYes(root.getPackageName().toString()))return;
-                      collect(root,b,0);
-                  }finally{root.recycle();}
+                  collect(root,b,0);
                   String t=b.toString(), lower=t.toLowerCase(Locale.ROOT);
                   android.content.SharedPreferences p=getSharedPreferences("YES_AUTO",0);
-                  if(!lower.contains("nova corrida") && !(lower.contains("aceitar") && lower.contains("recusar"))) {
-                      last="";
-                      p.edit().putString("screenLog","Yes detectado; aguardando tela de oferta").apply();return;
-                  }
+                  if(!lower.contains("nova corrida") && !(lower.contains("aceitar") && lower.contains("recusar")))return;
                   Matcher m=Pattern.compile("R\\$\\s*([0-9]+(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+\\.[0-9]{2}|[0-9]+)").matcher(t);
                   if(!m.find()){p.edit().putString("screenLog","Oferta detectada; valor não acessível").apply();return;}
                   String raw=m.group(1); if(raw.contains(","))raw=raw.replace(".","").replace(",",".");
@@ -398,8 +409,10 @@ jobs:
                   String value=String.format(new Locale("pt","BR"),"R$ %.2f",amount);
                   if(amount<min){p.edit().putString("screenLog",value+" abaixo do mínimo").apply();return;}
                   long now=android.os.SystemClock.elapsedRealtime();
-                  if(value.equals(last)&&now-lastTime<30000)return;
-                  last=value;lastTime=now;
+                  Matcher order=Pattern.compile("(?i)(?:corrida|pedido|lote|#)\\s*#?\\s*(\\d{5,})").matcher(t);
+                  String key=order.find()?order.group(1):value;
+                  if(key.equals(last)&&now-lastTime<30000)return;
+                  last=key;lastTime=now;
                   boolean sim="sim".equals(p.getString("mode","manual"));
                   NotificationManager nm=getSystemService(NotificationManager.class);
                   nm.createNotificationChannel(new NotificationChannel("yes_auto_alertas","Alertas YES-AUTO",NotificationManager.IMPORTANCE_HIGH));
@@ -423,12 +436,12 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='1.8'" apk-info.txt
-          cp "$APK" YES-AUTO-v1.8.apk
+          grep -F "versionName='1.9'" apk-info.txt
+          cp "$APK" YES-AUTO-v1.9.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v1.8
-          path: YES-AUTO-v1.8.apk
+          name: YES-AUTO-v1.9
+          path: YES-AUTO-v1.9.apk
           if-no-files-found: error
