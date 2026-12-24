@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 16
-                  versionName '2.5'
+                  versionCode 17
+                  versionName '2.6'
               }
           }
           EOF
@@ -75,7 +75,7 @@ jobs:
               <application
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:label="YES-AUTO 2.5">
+                  android:label="YES-AUTO 2.6">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -133,13 +133,13 @@ jobs:
                   tela.setPadding(36,36,36,36);
 
                   TextView titulo = new TextView(this);
-                  titulo.setText("YES-AUTO 2.5");
+                  titulo.setText("YES-AUTO 2.6");
                   titulo.setTextSize(32);
                   titulo.setTextColor(0xff4ade80);
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 2.5 | compilação 16 | diagnóstico ativo");
+                  build.setText("Versão 2.6 | compilação 17 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -262,11 +262,19 @@ jobs:
                   scroll = new ScrollView(this);
                   scroll.addView(tela);
                   LinearLayout shell=new LinearLayout(this);shell.setOrientation(1);shell.setBackgroundColor(0xff0b1018);
-                  shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
                   LinearLayout nav=new LinearLayout(this);nav.setOrientation(0);nav.setBackgroundColor(0xff192331);
                   String[] labels={"Início","Caixa","Ajustes"};
                   for(int j=0;j<3;j++){final int idx=j;tabs[j]=new Button(this);tabs[j].setAllCaps(false);tabs[j].setText(labels[j]);nav.addView(tabs[j],new LinearLayout.LayoutParams(0,-2,1));tabs[j].setOnClickListener(v->showTab(idx));}
-                  shell.addView(nav);setContentView(shell);showTab(0);
+                  shell.addView(nav,new LinearLayout.LayoutParams(-1,-2));
+                  shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+                  shell.setOnApplyWindowInsetsListener((view,insets)->{
+                      if(android.os.Build.VERSION.SDK_INT>=30){
+                          android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
+                          view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+                      }else{view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());}
+                      return insets;
+                  });
+                  setContentView(shell);shell.requestApplyInsets();showTab(0);
                   if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 101);
                   atualizarStatus();
               }
@@ -637,12 +645,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='2.5'" apk-info.txt
-          cp "$APK" YES-AUTO-v2.5.apk
+          grep -F "versionName='2.6'" apk-info.txt
+          cp "$APK" YES-AUTO-v2.6.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v2.5
-          path: YES-AUTO-v2.5.apk
+          name: YES-AUTO-v2.6
+          path: YES-AUTO-v2.6.apk
           if-no-files-found: error
