@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 19
-                  versionName '2.8'
+                  versionCode 20
+                  versionName '2.9'
               }
           }
           EOF
@@ -83,7 +83,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 2.8">
+                  android:label="YES-AUTO 2.9">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -147,7 +147,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 2.8 | compilação 19 | diagnóstico ativo");
+                  build.setText("Versão 2.9 | compilação 20 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -161,7 +161,7 @@ jobs:
                   homeCash=card(home,"Caixa do lote atual");
                   Button quick=new Button(this);quick.setText("CAIXA INTELIGENTE");styleButton(quick,true);home.addView(quick);quick.setOnClickListener(v->startActivity(new Intent(this,CaixaActivity.class)));
                   Button quickSim=new Button(this);quickSim.setText("CONFERIR FECHAMENTO");styleButton(quickSim,false);home.addView(quickSim);quickSim.setOnClickListener(v->startActivity(new Intent(this,SimCaixaActivity.class).putExtra("importLot",true)));
-                  card(home,"Rotas e histórico • em desenvolvimento");
+                  card(home,"Rotas • em desenvolvimento"); Button hist=new Button(this);hist.setText("HISTÓRICO DE LOTES");home.addView(hist);hist.setOnClickListener(v->startActivity(new Intent(this,CaixaActivity.class).putExtra("history",true)));
                   card(cashPage,"Caixa inteligente • controle e conferência");
                   card(settingsPage,"Configurações de monitoramento");
 
@@ -374,7 +374,9 @@ jobs:
           
           public class CaixaActivity extends Activity {
               LinearLayout root, list;
-              EditText lote, pedido, valor, recebido, obs;
+              EditText lote, pedido, valor, recebido, obs, original;
+              String attachmentOrder="";
+              JSONArray audit=new JSONArray();
               Spinner forma;
               TextView resumo;
               JSONArray rows=new JSONArray();
@@ -388,30 +390,44 @@ jobs:
               String money(long n){return java.text.NumberFormat.getCurrencyInstance(new Locale("pt","BR")).format(BigDecimal.valueOf(n,2));}
               @Override public void onCreate(Bundle b){
                   super.onCreate(b);prefs=getSharedPreferences("CAIXA_LOCAL",0);
-                  try{rows=new JSONArray(prefs.getString("rows","[]"));}catch(Exception e){}
+                  try{rows=new JSONArray(prefs.getString("rows","[]"));audit=new JSONArray(prefs.getString("audit","[]"));}catch(Exception e){}
                   root=new LinearLayout(this);root.setOrientation(1);root.setPadding(28,28,28,28);root.setBackgroundColor(0xff0b1220);
                   ScrollView sc=new ScrollView(this);sc.addView(root);setContentView(sc);
                   label("CAIXA INTELIGENTE — acerto de lote");
                   lote=field("Lote / estabelecimento",false);lote.setText(prefs.getString("lote",""));
-                  pedido=field("Número do pedido",false);valor=field("Valor a cobrar (R$)",true);
+                  pedido=field("Número do pedido",false);original=field("Valor original antes de desconto (opcional)",true);valor=field("Valor a cobrar (R$)",true);
                   forma=new Spinner(this);forma.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,formas));root.addView(forma);
                   recebido=field("Dinheiro recebido (R$)",true);obs=field("Observações / referência / texto da comanda",false);
                   button("ADICIONAR ENTREGA",()->add());
                   button("SIMULAR FECHAMENTO",()->startActivity(new Intent(this,SimCaixaActivity.class).putExtra("importLot",true)));
                   resumo=label("");list=new LinearLayout(this);list.setOrientation(1);root.addView(list);
                   button("COMPARTILHAR ACERTO",()->{save();render();Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,report);startActivity(Intent.createChooser(i,"Compartilhar acerto"));});
-                  button("NOVO LOTE — LIMPAR",()->new AlertDialog.Builder(this).setMessage("Apagar o lote atual? Compartilhe o relatório antes.").setNegativeButton("Cancelar",null).setPositiveButton("Limpar",(d,w)->{rows=new JSONArray();lote.setText("");save();render();}).show());
-                  render();
+                  button("ENCERRAR E ARQUIVAR LOTE",()->new AlertDialog.Builder(this).setMessage("Arquivar lote e iniciar outro?").setNegativeButton("Cancelar",null).setPositiveButton("Arquivar",(d,w)->archive()).show());
+                  button("HISTÓRICO DE LOTES",()->history());
+                  render();if(getIntent().getBooleanExtra("history",false))history();
               }
-              void save(){prefs.edit().putString("rows",rows.toString()).putString("lote",lote.getText().toString()).apply();}
+              void save(){prefs.edit().putString("audit",audit.toString()).putString("rows",rows.toString()).putString("lote",lote.getText().toString()).apply();}
               @Override protected void onPause(){save();super.onPause();}
               void add(){try{
                   String id=pedido.getText().toString().trim();if(id.isEmpty())throw new IllegalArgumentException();
                   for(int j=0;j<rows.length();j++)if(id.equals(rows.getJSONObject(j).optString("id"))) {pedido.setError("Pedido já lançado");return;}
                   long v=cents(valor.getText().toString());int f=forma.getSelectedItemPosition();long p=f==0?cents(recebido.getText().toString()):v;
-                  JSONObject o=new JSONObject();o.put("id",id);o.put("v",v);o.put("p",p);o.put("f",f);o.put("obs",obs.getText().toString());rows.put(o);save();render();
-                  pedido.setText("");valor.setText("");recebido.setText("");obs.setText("");
+                  JSONObject o=new JSONObject();o.put("id",id);o.put("v",v);o.put("p",p);o.put("f",f);o.put("obs",obs.getText().toString());long orig=original.getText().toString().trim().isEmpty()?v:cents(original.getText().toString());if(orig<v)throw new IllegalArgumentException();o.put("original",orig);o.put("time",System.currentTimeMillis());o.put("uid",java.util.UUID.randomUUID().toString());rows.put(o);save();render();
+                  pedido.setText("");original.setText("");valor.setText("");recebido.setText("");obs.setText("");
               }catch(Exception e){Toast.makeText(this,"Confira número do pedido e valores",Toast.LENGTH_LONG).show();}}
+              @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("attachmentOrder",attachmentOrder);}
+              @Override protected void onRestoreInstanceState(Bundle b){super.onRestoreInstanceState(b);attachmentOrder=b.getString("attachmentOrder","");}
+              @Override protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(req!=401||res!=RESULT_OK||data==null||data.getData()==null)return;
+                  java.io.File file=null;try{JSONObject target=null;for(int j=0;j<rows.length();j++){JSONObject o=rows.getJSONObject(j);if(attachmentOrder.equals(o.optString("uid")))target=o;}if(target==null)throw new Exception();
+                      java.io.File dir=new java.io.File(getFilesDir(),"proof");if(!dir.exists()&&!dir.mkdirs())throw new Exception();
+                      String name=java.util.UUID.randomUUID().toString();file=new java.io.File(dir,name);
+                      try(java.io.InputStream in=getContentResolver().openInputStream(data.getData());java.io.FileOutputStream out=new java.io.FileOutputStream(file)){byte[] buf=new byte[8192];int n;long total=0;while((n=in.read(buf))!=-1){total+=n;if(total>20*1024*1024)throw new Exception();out.write(buf,0,n);}}
+                      JSONArray proofs=target.optJSONArray("proof");if(proofs==null)proofs=new JSONArray();JSONObject p=new JSONObject();p.put("file",name);p.put("time",System.currentTimeMillis());proofs.put(p);target.put("proof",proofs);save();render();Toast.makeText(this,"Comprovante salvo",Toast.LENGTH_SHORT).show();
+                  }catch(Exception e){if(file!=null)file.delete();Toast.makeText(this,"Falha ao salvar imagem (limite 20 MB)",Toast.LENGTH_LONG).show();}}
+              void showProof(JSONObject o){JSONArray a=o.optJSONArray("proof");if(a==null||a.length()==0){new AlertDialog.Builder(this).setMessage("Nenhum comprovante").setPositiveButton("OK",null).show();return;}String[] names=new String[a.length()];for(int i=0;i<a.length();i++)names[i]="Imagem "+(i+1)+" • "+date(a.optJSONObject(i).optLong("time"));new AlertDialog.Builder(this).setTitle("Comprovantes").setItems(names,(d,i)->{try{java.io.File f=new java.io.File(new java.io.File(getFilesDir(),"proof"),a.getJSONObject(i).getString("file"));android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(f.getPath(),opt);opt.inSampleSize=1;while(Math.max(opt.outWidth,opt.outHeight)/opt.inSampleSize>1800)opt.inSampleSize*=2;opt.inJustDecodeBounds=false;ImageView img=new ImageView(this);img.setAdjustViewBounds(true);img.setImageBitmap(android.graphics.BitmapFactory.decodeFile(f.getPath(),opt));new AlertDialog.Builder(this).setView(img).setPositiveButton("Fechar",null).show();}catch(Exception e){Toast.makeText(this,"Imagem indisponível",Toast.LENGTH_LONG).show();}}).show();}
+              String date(long t){return new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(new java.util.Date(t));}
+              void archive(){try{if(rows.length()==0&&audit.length()==0)return;render();JSONObject lot=new JSONObject();lot.put("name",lote.getText().toString());lot.put("time",System.currentTimeMillis());lot.put("rows",rows);lot.put("audit",audit);lot.put("report",report);JSONArray h=new JSONArray(prefs.getString("history","[]"));h.put(lot);if(!prefs.edit().putString("history",h.toString()).putString("rows","[]").putString("audit","[]").putString("lote","").commit())throw new Exception();rows=new JSONArray();audit=new JSONArray();lote.setText("");render();}catch(Exception e){Toast.makeText(this,"Não foi possível arquivar",Toast.LENGTH_LONG).show();}}
+              void history(){try{JSONArray h=new JSONArray(prefs.getString("history","[]"));if(h.length()==0){new AlertDialog.Builder(this).setMessage("Nenhum lote encerrado").setPositiveButton("OK",null).show();return;}String[] names=new String[h.length()];for(int i=0;i<h.length();i++){JSONObject l=h.getJSONObject(h.length()-1-i);names[i]=l.optString("name")+" • "+date(l.optLong("time"));}new AlertDialog.Builder(this).setTitle("Lotes encerrados").setItems(names,(d,i)->{JSONObject l=h.optJSONObject(h.length()-1-i);LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);TextView t=new TextView(this);t.setText(l.optString("report"));panel.addView(t);JSONArray a=l.optJSONArray("rows");if(a!=null)for(int j=0;j<a.length();j++){JSONObject o=a.optJSONObject(j);Button b=new Button(this);b.setText("Comprovantes: "+o.optString("id"));panel.addView(b);b.setOnClickListener(v->showProof(o));}JSONArray removed=l.optJSONArray("audit");if(removed!=null)for(int j=0;j<removed.length();j++){JSONObject entry=removed.optJSONObject(j),o=entry.optJSONObject("removed");if(o==null)continue;TextView log=new TextView(this);log.setText("Removido "+date(entry.optLong("time"))+" • "+o.optString("id")+" • "+money(o.optLong("v"))+" • "+o.optString("obs"));panel.addView(log);Button b=new Button(this);b.setText("Comprovantes do removido");panel.addView(b);b.setOnClickListener(v->showProof(o));}ScrollView sc=new ScrollView(this);sc.addView(panel);new AlertDialog.Builder(this).setTitle("Dossiê do lote").setView(sc).setPositiveButton("Fechar",null).show();}).show();}catch(Exception e){Toast.makeText(this,"Histórico indisponível",Toast.LENGTH_LONG).show();}}
               void render(){
                   long[] totals=new long[8];long cash=0,change=0,missing=0;list.removeAllViews();
                   StringBuilder b=new StringBuilder("ACERTO — "+lote.getText()+"\n");
@@ -419,8 +435,12 @@ jobs:
                       long v=o.optLong("v"),p=o.optLong("p");int f=o.optInt("f");if(f<0||f>7)continue;totals[f]+=v;
                       String line=o.optString("id")+" | "+formas[f]+" | "+money(v);
                       if(f==0){cash+=Math.min(v,p);change+=Math.max(0,p-v);missing+=Math.max(0,v-p);line+=" | recebido "+money(p)+" | troco "+money(Math.max(0,p-v))+" | falta "+money(Math.max(0,v-p));}
-                      b.append(line).append('\n');TextView t=new TextView(this);t.setText(line+"\n"+o.optString("obs"));list.addView(t);
-                      final int idx=j;Button del=new Button(this);del.setText("Remover pedido "+o.optString("id"));list.addView(del);del.setOnClickListener(x->new AlertDialog.Builder(this).setMessage("Remover este pedido?").setNegativeButton("Cancelar",null).setPositiveButton("Remover",(d,w)->{rows.remove(idx);save();render();}).show());
+                      line+=" | original "+money(o.optLong("original",v))+" | desconto "+money(o.optLong("original",v)-v);
+                      b.append(line).append('\n').append(o.optString("obs")).append('\n');TextView t=new TextView(this);t.setText(line+"\n"+o.optString("obs"));list.addView(t);
+                      if(!o.has("uid"))try{o.put("uid",java.util.UUID.randomUUID().toString());}catch(Exception ignored){}
+                      Button photo=new Button(this);photo.setText("ANEXAR FOTO / PRINT");list.addView(photo);photo.setOnClickListener(x->{attachmentOrder=o.optString("uid");Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.setType("image/*");pick.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(pick,401);});
+                      Button view=new Button(this);view.setText("VER COMPROVANTES");list.addView(view);view.setOnClickListener(x->showProof(o));
+                      final int idx=j;Button del=new Button(this);del.setText("Remover pedido "+o.optString("id"));list.addView(del);del.setOnClickListener(x->new AlertDialog.Builder(this).setMessage("Remover este pedido?").setNegativeButton("Cancelar",null).setPositiveButton("Remover",(d,w)->{try{JSONObject removed=rows.getJSONObject(idx);JSONObject entry=new JSONObject();entry.put("removed",removed);entry.put("time",System.currentTimeMillis());audit.put(entry);rows.remove(idx);save();render();}catch(Exception e){Toast.makeText(this,"Falha ao registrar remoção",Toast.LENGTH_LONG).show();}}).show());
                   }
                   String summary="Dinheiro a cobrar: "+money(totals[0])+"\nDinheiro líquido recebido: "+money(cash)+"\nTroco devolvido: "+money(change)+"\nFalta receber: "+money(missing)+"\nCartão: "+money(totals[1])+"\nPix: "+money(totals[2])+"\nPago no app: "+money(totals[3])+"\nCrédito: "+money(totals[4])+"\nDébito: "+money(totals[5])+"\nPix maquininha: "+money(totals[6])+"\nPix CNPJ: "+money(totals[7])+"\nTotal maquininha: "+money(totals[4]+totals[5]+totals[6])+"\nTotal do lote: "+money(totals[0]+totals[1]+totals[2]+totals[3]+totals[4]+totals[5]+totals[6]+totals[7]);
                   resumo.setText(summary);report=b.append(summary).toString();
@@ -660,12 +680,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='2.8'" apk-info.txt
-          cp "$APK" YES-AUTO-v2.8.apk
+          grep -F "versionName='2.9'" apk-info.txt
+          cp "$APK" YES-AUTO-v2.9.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v2.8
-          path: YES-AUTO-v2.8.apk
+          name: YES-AUTO-v2.9
+          path: YES-AUTO-v2.9.apk
           if-no-files-found: error
