@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 14
-                  versionName '2.3'
+                  versionCode 15
+                  versionName '2.4'
               }
           }
           EOF
@@ -74,7 +74,7 @@ jobs:
               <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
               <application
                   android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:label="YES-AUTO 2.3">
+                  android:label="YES-AUTO 2.4">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -132,13 +132,13 @@ jobs:
                   tela.setPadding(36,36,36,36);
 
                   TextView titulo = new TextView(this);
-                  titulo.setText("YES-AUTO 2.3");
+                  titulo.setText("YES-AUTO 2.4");
                   titulo.setTextSize(32);
                   titulo.setTextColor(0xff4ade80);
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 2.3 | compilação 14 | diagnóstico ativo");
+                  build.setText("Versão 2.4 | compilação 14 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -627,17 +627,33 @@ jobs:
       - name: Compilar APK
         run: gradle --no-daemon assembleDebug
 
+      - name: Assinar APK com chave permanente
+        shell: bash
+        env:
+          YES_KEYSTORE_BASE64: ${{ secrets.YES_KEYSTORE_BASE64 }}
+          YES_KEYSTORE_PASSWORD: ${{ secrets.YES_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$YES_KEYSTORE_BASE64"
+          test -n "$YES_KEYSTORE_PASSWORD"
+          KEY="$(mktemp)"
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$YES_KEYSTORE_BASE64" | base64 --decode > "$KEY"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$KEY" --ks-type PKCS12 --ks-key-alias yesauto --ks-pass env:YES_KEYSTORE_PASSWORD --key-pass env:YES_KEYSTORE_PASSWORD --out signed.apk app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs signed.apk
+
       - name: Verificar versão e renomear APK
         shell: bash
         run: |
-          APK=app/build/outputs/apk/debug/app-debug.apk
+          APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='2.3'" apk-info.txt
-          cp "$APK" YES-AUTO-v2.3.apk
+          grep -F "versionName='2.4'" apk-info.txt
+          cp "$APK" YES-AUTO-v2.4.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v2.3
-          path: YES-AUTO-v2.3.apk
+          name: YES-AUTO-v2.4
+          path: YES-AUTO-v2.4.apk
           if-no-files-found: error
