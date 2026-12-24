@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 13
-                  versionName '2.2'
+                  versionCode 14
+                  versionName '2.3'
               }
           }
           EOF
@@ -74,7 +74,7 @@ jobs:
               <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
               <application
                   android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:label="YES-AUTO 2.2">
+                  android:label="YES-AUTO 2.3">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -115,7 +115,11 @@ jobs:
 
           public class MainActivity extends Activity {
               EditText valor;
-              TextView status, diagnostico;
+              TextView status, diagnostico, homeStatus, homeCash;
+              LinearLayout home, cashPage, settingsPage;
+              ScrollView scroll;
+              Button[] tabs=new Button[3];
+              int currentTab=0;
               final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
               final Runnable refresh = new Runnable() { public void run() { atualizarStatus(); handler.postDelayed(this,1000); } };
 
@@ -128,28 +132,38 @@ jobs:
                   tela.setPadding(36,36,36,36);
 
                   TextView titulo = new TextView(this);
-                  titulo.setText("YES-AUTO 2.2");
+                  titulo.setText("YES-AUTO 2.3");
                   titulo.setTextSize(32);
                   titulo.setTextColor(0xff4ade80);
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 2.2 | compilação 13 | diagnóstico ativo");
+                  build.setText("Versão 2.3 | compilação 14 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
                   subtitulo.setText("Monitor de oportunidades - Yes Entregas");
                   subtitulo.setTextSize(16);
                   tela.addView(subtitulo);
+                  home=new LinearLayout(this);home.setOrientation(1);tela.addView(home);
+                  cashPage=new LinearLayout(this);cashPage.setOrientation(1);tela.addView(cashPage);
+                  settingsPage=new LinearLayout(this);settingsPage.setOrientation(1);tela.addView(settingsPage);
+                  homeStatus=card(home,"Monitoramento");
+                  homeCash=card(home,"Caixa do lote atual");
+                  Button quick=new Button(this);quick.setText("ABRIR CAIXA INTELIGENTE");home.addView(quick);quick.setOnClickListener(v->startActivity(new Intent(this,CaixaActivity.class)));
+                  Button quickSim=new Button(this);quickSim.setText("CONFERIR FECHAMENTO");home.addView(quickSim);quickSim.setOnClickListener(v->startActivity(new Intent(this,SimCaixaActivity.class).putExtra("importLot",true)));
+                  card(home,"Rotas e histórico: em desenvolvimento");
+                  card(cashPage,"Caixa inteligente • controle e conferência");
+                  card(settingsPage,"Configurações de monitoramento");
 
                   Button caixa = new Button(this);
                   caixa.setText("ABRIR CAIXA INTELIGENTE");
-                  tela.addView(caixa);
+                  cashPage.addView(caixa);
                   caixa.setOnClickListener(v -> startActivity(new Intent(this,CaixaActivity.class)));
-                  Button simCaixa = new Button(this);simCaixa.setText("SIMULAR FECHAMENTO DE CAIXA");tela.addView(simCaixa);
+                  Button simCaixa = new Button(this);simCaixa.setText("SIMULAR FECHAMENTO DE CAIXA");cashPage.addView(simCaixa);
                   simCaixa.setOnClickListener(v -> startActivity(new Intent(this,SimCaixaActivity.class)));
                   Button filtros = new Button(this);
-                  filtros.setText("FILTROS E HORÁRIOS");tela.addView(filtros);
+                  filtros.setText("FILTROS E HORÁRIOS");settingsPage.addView(filtros);
                   filtros.setOnClickListener(v -> {
                       LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);
                       CheckBox enabled=new CheckBox(this);enabled.setText("Filtrar estabelecimento no horário");enabled.setChecked(prefs.getBoolean("storeFilter",false));panel.addView(enabled);
@@ -163,7 +177,7 @@ jobs:
                           prefs.edit().putBoolean("storeFilter",enabled.isChecked()).putString("storeName",n).putString("storeStart",a).putString("storeEnd",z).putBoolean("rejectSim",reject.isChecked()).apply();
                       }).show();
                   });
-                  Button som=new Button(this);som.setText("CONFIGURAR SOM E VIBRAÇÃO");tela.addView(som);
+                  Button som=new Button(this);som.setText("CONFIGURAR SOM E VIBRAÇÃO");settingsPage.addView(som);
                   som.setOnClickListener(v->{
                       android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
                       nm.createNotificationChannel(new android.app.NotificationChannel("yes_auto_alertas","Alertas YES-AUTO",android.app.NotificationManager.IMPORTANCE_HIGH));
@@ -172,18 +186,18 @@ jobs:
                   TextView label = new TextView(this);
                   label.setText("Valor mínimo do pedido (R$)");
                   label.setPadding(0,28,0,0);
-                  tela.addView(label);
+                  settingsPage.addView(label);
 
                   valor = new EditText(this);
                   valor.setSingleLine(true);
                   valor.setInputType(8194);
                   valor.setText(prefs.getString("valor","8"));
-                  tela.addView(valor);
+                  settingsPage.addView(valor);
 
                   TextView distancia = new TextView(this);
                   distancia.setText("Distância máxima: sem limite");
                   distancia.setPadding(0,12,0,12);
-                  tela.addView(distancia);
+                  settingsPage.addView(distancia);
                   RadioGroup modos = new RadioGroup(this);
                   String[] nomes = {"Manual - alertar", "Simulação de aceite automático", "Desativado"};
                   String[] keys = {"manual","sim","off"};
@@ -193,11 +207,11 @@ jobs:
                       if(keys[i].equals(prefs.getString("mode","manual"))) modos.check(700+i);
                   }
                   modos.setOnCheckedChangeListener((g,id)->{if(id>=700 && id<=702) prefs.edit().putString("mode",keys[id-700]).apply();});
-                  tela.addView(modos);
+                  settingsPage.addView(modos);
 
                   Button salvar = new Button(this);
                   salvar.setText("SALVAR CONFIGURAÇÕES");
-                  tela.addView(salvar);
+                  settingsPage.addView(salvar);
                   salvar.setOnClickListener(v -> {
                       String raw = valor.getText().toString().trim().replace(",",".");
                       try {
@@ -212,28 +226,28 @@ jobs:
 
                   Button acesso = new Button(this);
                   acesso.setText("ATIVAR ACESSO ÀS NOTIFICAÇÕES");
-                  tela.addView(acesso);
+                  settingsPage.addView(acesso);
                   acesso.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
                   Button screen = new Button(this);
                   screen.setText("ATIVAR LEITURA DE TELA");
-                  tela.addView(screen);
+                  settingsPage.addView(screen);
                   screen.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
                   status = new TextView(this);
                   status.setPadding(0,24,0,12);
-                  tela.addView(status);
+                  settingsPage.addView(status);
                   diagnostico = new TextView(this);
                   diagnostico.setTextSize(18);
                   diagnostico.setPadding(16,16,16,16);
                   diagnostico.setBackgroundColor(0xff14251e);
-                  tela.addView(diagnostico);
+                  settingsPage.addView(diagnostico);
                   Button limpar = new Button(this);
                   limpar.setText("LIMPAR DIAGNÓSTICO");
-                  tela.addView(limpar);
+                  settingsPage.addView(limpar);
                   limpar.setOnClickListener(v -> { prefs.edit().remove("lastSource").remove("lastYes").remove("count").apply(); atualizarStatus(); });
                   Button teste = new Button(this);
                   teste.setText("TESTAR ALERTA");
-                  tela.addView(teste);
+                  settingsPage.addView(teste);
                   teste.setOnClickListener(v -> {
                       android.app.NotificationManager nm = (android.app.NotificationManager)getSystemService(NOTIFICATION_SERVICE);
                       nm.createNotificationChannel(new android.app.NotificationChannel("yes_auto_alertas","Alertas YES-AUTO",android.app.NotificationManager.IMPORTANCE_HIGH));
@@ -243,14 +257,25 @@ jobs:
                   TextView instrucoes = new TextView(this);
                   instrucoes.setText("Como ativar:\n1. Salve o valor mínimo (R$ 8).\n2. Toque em ATIVAR ACESSO ÀS NOTIFICAÇÕES.\n3. Na lista do Android, habilite YES-AUTO.\n4. Volte ao app e deixe as notificações do Yes Entregas ativadas.\n\nO app procura valores escritos como R$ 15,00 nas notificações e avisa quando atingem o mínimo. Com a acessibilidade autorizada, lê apenas ofertas do Yes. Não entra na conta e não aceita pedidos. O aceite continua manual. A distância não é filtrada nesta versão.");
                   instrucoes.setPadding(0,8,0,0);
-                  tela.addView(instrucoes);
-                  ScrollView scroll = new ScrollView(this);
+                  settingsPage.addView(instrucoes);
+                  scroll = new ScrollView(this);
                   scroll.addView(tela);
-                  setContentView(scroll);
+                  LinearLayout shell=new LinearLayout(this);shell.setOrientation(1);shell.setBackgroundColor(0xff0b1018);
+                  shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+                  LinearLayout nav=new LinearLayout(this);nav.setOrientation(0);nav.setBackgroundColor(0xff192331);
+                  String[] labels={"Início","Caixa","Ajustes"};
+                  for(int j=0;j<3;j++){final int idx=j;tabs[j]=new Button(this);tabs[j].setAllCaps(false);tabs[j].setText(labels[j]);nav.addView(tabs[j],new LinearLayout.LayoutParams(0,-2,1));tabs[j].setOnClickListener(v->showTab(idx));}
+                  shell.addView(nav);setContentView(shell);showTab(0);
                   if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 101);
                   atualizarStatus();
               }
 
+              TextView card(LinearLayout parent,String text){
+                  TextView t=new TextView(this);t.setText(text);t.setTextSize(19);t.setTextColor(0xffe5e7eb);t.setPadding(24,24,24,24);
+                  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xff192331);bg.setCornerRadius(24);t.setBackground(bg);
+                  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,12,0,12);parent.addView(t,lp);return t;
+              }
+              void showTab(int n){currentTab=n;home.setVisibility(n==0?0:8);cashPage.setVisibility(n==1?0:8);settingsPage.setVisibility(n==2?0:8);for(int i=0;i<3;i++)tabs[i].setTextColor(i==n?0xff4ade80:0xffe5e7eb);scroll.scrollTo(0,0);atualizarStatus();}
               @Override protected void onResume() {
                   super.onResume();
                   handler.removeCallbacks(refresh);
@@ -262,6 +287,8 @@ jobs:
                   if (status == null) return;
                   android.content.SharedPreferences p = getSharedPreferences("YES_AUTO",0);
                   if (diagnostico != null) diagnostico.setText("Leitura de tela: "+(ScreenMonitor.connected?"CONECTADA":"DESCONECTADA")+"\nÚltima leitura: "+p.getString("screenLog","Nenhuma")+"\nConexão real: " + (NotificationMonitorService.connected ? "CONECTADO" : "DESCONECTADO") + "\nEventos recebidos: " + p.getInt("count",0) + "\nÚltima origem: " + p.getString("lastSource","Nenhuma") + "\n\nÚltimo evento Yes:\n" + p.getString("lastYes","Nenhum"));
+                  if(homeStatus!=null){boolean active=!"off".equals(p.getString("mode","manual"));homeStatus.setText("Monitoramento: "+(active?"habilitado":"desativado")+"\nNotificações: "+(NotificationMonitorService.connected?"conectadas":"desconectadas")+"\nLeitura de tela: "+(ScreenMonitor.connected?"conectada":"desconectada")+"\nValor mínimo: R$ "+p.getString("valor","8"));homeStatus.setTextColor(active&&NotificationMonitorService.connected&&ScreenMonitor.connected?0xff4ade80:0xffffb454);}
+                  if(homeCash!=null){try{org.json.JSONArray a=new org.json.JSONArray(getSharedPreferences("CAIXA_LOCAL",0).getString("rows","[]"));long total=0;for(int i=0;i<a.length();i++)total+=a.getJSONObject(i).optLong("v");homeCash.setText("Lote atual • "+a.length()+" pedidos\n"+java.text.NumberFormat.getCurrencyInstance(new java.util.Locale("pt","BR")).format(java.math.BigDecimal.valueOf(total,2)));}catch(Exception e){homeCash.setText("Caixa do lote atual indisponível");}}
                   String enabled = Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
                   boolean ok = enabled != null && enabled.contains(getPackageName());
                   status.setText((ok ? "Status: acesso às notificações ATIVADO" : "Status: falta ativar o acesso às notificações") + "\nAlertas: " + (((android.app.NotificationManager)getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled() ? "permitidos" : "bloqueados"));
@@ -605,12 +632,12 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='2.2'" apk-info.txt
-          cp "$APK" YES-AUTO-v2.2.apk
+          grep -F "versionName='2.3'" apk-info.txt
+          cp "$APK" YES-AUTO-v2.3.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v2.2
-          path: YES-AUTO-v2.2.apk
+          name: YES-AUTO-v2.3
+          path: YES-AUTO-v2.3.apk
           if-no-files-found: error
