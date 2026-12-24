@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 15
-                  versionName '2.4'
+                  versionCode 16
+                  versionName '2.5'
               }
           }
           EOF
@@ -71,10 +71,11 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-              <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
+              <queries><package android:name="com.maisentregas.entregador.v2.yesentregaseservicos"/></queries>
               <application
+                  android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:label="YES-AUTO 2.4">
+                  android:label="YES-AUTO 2.5">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -132,13 +133,13 @@ jobs:
                   tela.setPadding(36,36,36,36);
 
                   TextView titulo = new TextView(this);
-                  titulo.setText("YES-AUTO 2.4");
+                  titulo.setText("YES-AUTO 2.5");
                   titulo.setTextSize(32);
                   titulo.setTextColor(0xff4ade80);
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 2.4 | compilação 14 | diagnóstico ativo");
+                  build.setText("Versão 2.5 | compilação 16 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -456,15 +457,9 @@ jobs:
               private void logYes(String msg) { getSharedPreferences("YES_AUTO",0).edit().putString("lastYes",now()+" "+msg).apply(); }
               @Override public void onNotificationPosted(StatusBarNotification sbn) {
                   if ("off".equals(getSharedPreferences("YES_AUTO",0).getString("mode","manual"))) return;
-                  if (sbn == null || getPackageName().equals(sbn.getPackageName())) return;
-                  android.content.pm.PackageManager pm = getPackageManager();
-                  String appLabel;
-                  try { appLabel = pm.getApplicationLabel(pm.getApplicationInfo(sbn.getPackageName(),0)).toString(); }
-                  catch (Exception ex) { appLabel = sbn.getPackageName(); }
+                  if (sbn == null || !"com.maisentregas.entregador.v2.yesentregaseservicos".equals(sbn.getPackageName())) return;
                   android.content.SharedPreferences p = getSharedPreferences("YES_AUTO",0);
-                  p.edit().putInt("count",p.getInt("count",0)+1).putString("lastSource",now()+" "+appLabel+" ["+sbn.getPackageName()+"]").apply();
-                  String normalized = (appLabel+" "+sbn.getPackageName()).toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]","");
-                  if (!normalized.contains("yesentrega")) return;
+                  p.edit().putInt("count",p.getInt("count",0)+1).putString("lastSource",now()+" Yes Entregas").apply();
                   Notification n = sbn.getNotification();
                   if (n == null || n.extras == null) { logYes("Notificação sem conteúdo"); return; }
                   Bundle e = n.extras;
@@ -475,7 +470,7 @@ jobs:
                   CharSequence[] lines = e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
                   if (lines != null) for (CharSequence line : lines) full += " " + string(line);
                   Matcher m = MONEY.matcher(full);
-                  if (!m.find()) { logYes(full+"\nIgnorado: valor não identificado"); return; }
+                  if (!m.find()) { logYes("Valor não identificado"); return; }
 
                   String amountText = m.group(1); if (amountText.contains(",")) amountText = amountText.replace(".","").replace(",",".");
                   double amount;
@@ -487,11 +482,11 @@ jobs:
                   try { min = Double.parseDouble(minText.replace(",",".")); }
                   catch (Exception ex) { min = 8.0; }
                   String reason=OfferRules.reason(p,full,amount,min);
-                  if(!reason.isEmpty()){logYes(full+"\n"+OfferRules.result(p,reason));return;}
-                  logYes(full+"\nValor: "+amount+" | Alerta solicitado");
+                  if(!reason.isEmpty()){logYes(OfferRules.result(p,reason));return;}
+                  logYes("Valor: "+amount+" | Alerta solicitado");
 
-                  if ("sim".equals(p.getString("mode","manual"))) { logYes("SIMULAÇÃO: oferta elegível de R$ "+amount+"; nenhum aceite realizado"); simulationAlert(amount,title); return; }
-                  showAlert(title, body, amount);
+                  if ("sim".equals(p.getString("mode","manual"))) { logYes("SIMULAÇÃO: oferta elegível de R$ "+amount+"; nenhum aceite realizado"); simulationAlert(amount,""); return; }
+                  showAlert("", "", amount);
               }
 
 
@@ -536,7 +531,8 @@ jobs:
               android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
               android:accessibilityFeedbackType="feedbackGeneric"
               android:notificationTimeout="100"
-              android:accessibilityFlags="flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+              android:packageNames="com.maisentregas.entregador.v2.yesentregaseservicos"
+              android:accessibilityFlags="flagIncludeNotImportantViews"
               android:canRetrieveWindowContent="true"/>
           EOF
           cat > app/src/main/java/br/prototipo/simauto/ScreenMonitor.java <<'EOF'
@@ -555,14 +551,10 @@ jobs:
               @Override public void onDestroy(){ connected=false; super.onDestroy(); }
               @Override public boolean onUnbind(android.content.Intent i){ connected=false; return super.onUnbind(i); }
               @Override public void onInterrupt(){}
-              private boolean isYes(String pkg){
-                  try {
-                      String label=getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg,0)).toString();
-                      return (label+" "+pkg).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","").contains("yesentrega") || label.trim().equalsIgnoreCase("Yes!");
-                  } catch(Exception e){return false;}
+              private boolean isYes(String pkg){return "com.maisentregas.entregador.v2.yesentregaseservicos".equals(pkg);
               }
               private void collect(AccessibilityNodeInfo n,StringBuilder b,int depth){
-                  if(n==null || depth>35 || b.length()>12000)return;
+                  if(n==null || n.getPackageName()==null || !isYes(n.getPackageName().toString()) || depth>35 || b.length()>12000)return;
                   if(n.getText()!=null)b.append(n.getText()).append(' ');
                   if(n.getContentDescription()!=null)b.append(n.getContentDescription()).append(' ');
                   for(int i=0;i<n.getChildCount();i++){
@@ -584,10 +576,7 @@ jobs:
                   if("off".equals(getSharedPreferences("YES_AUTO",0).getString("mode","manual")))return;
                   AccessibilityNodeInfo root=getRootInActiveWindow();
                   if(root!=null){try{inspect(root);}finally{root.recycle();}}
-                  for(android.view.accessibility.AccessibilityWindowInfo w:getWindows()){
-                      AccessibilityNodeInfo n=w.getRoot();
-                      if(n!=null){try{inspect(n);}finally{n.recycle();}}
-                  }
+
               }
               private void inspect(AccessibilityNodeInfo root){
                   if(root.getPackageName()==null || !isYes(root.getPackageName().toString()))return;
@@ -625,7 +614,7 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Compilar APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon assembleRelease
 
       - name: Assinar APK com chave permanente
         shell: bash
@@ -640,7 +629,7 @@ jobs:
           KEY="$(mktemp)"
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$YES_KEYSTORE_BASE64" | base64 --decode > "$KEY"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$KEY" --ks-type PKCS12 --ks-key-alias yesauto --ks-pass env:YES_KEYSTORE_PASSWORD --key-pass env:YES_KEYSTORE_PASSWORD --out signed.apk app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$KEY" --ks-type PKCS12 --ks-key-alias yesauto --ks-pass env:YES_KEYSTORE_PASSWORD --key-pass env:YES_KEYSTORE_PASSWORD --out signed.apk app/build/outputs/apk/release/app-release-unsigned.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs signed.apk
 
       - name: Verificar versão e renomear APK
@@ -648,12 +637,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='2.4'" apk-info.txt
-          cp "$APK" YES-AUTO-v2.4.apk
+          grep -F "versionName='2.5'" apk-info.txt
+          cp "$APK" YES-AUTO-v2.5.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v2.4
-          path: YES-AUTO-v2.4.apk
+          name: YES-AUTO-v2.5
+          path: YES-AUTO-v2.5.apk
           if-no-files-found: error
