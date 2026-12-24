@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 20
-                  versionName '2.9'
+                  versionCode 21
+                  versionName '3.0'
               }
           }
           EOF
@@ -83,7 +83,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 2.9">
+                  android:label="YES-AUTO 3.0">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -147,7 +147,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 2.9 | compilação 20 | diagnóstico ativo");
+                  build.setText("Versão 3.0 | compilação 21 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -158,6 +158,8 @@ jobs:
                   cashPage=new LinearLayout(this);cashPage.setOrientation(1);tela.addView(cashPage);
                   settingsPage=new LinearLayout(this);settingsPage.setOrientation(1);tela.addView(settingsPage);
                   homeStatus=card(home,"Monitoramento");
+                  Button privacy=new Button(this);privacy.setText("GERENCIAR LEITURA DE TELA");home.addView(privacy);privacy.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+                  TextView notice=new TextView(this);notice.setText("A leitura é exclusiva da Yes. Bancos podem exigir que o serviço esteja desligado. Siga as orientações do banco.");home.addView(notice);
                   homeCash=card(home,"Caixa do lote atual");
                   Button quick=new Button(this);quick.setText("CAIXA INTELIGENTE");styleButton(quick,true);home.addView(quick);quick.setOnClickListener(v->startActivity(new Intent(this,CaixaActivity.class)));
                   Button quickSim=new Button(this);quickSim.setText("CONFERIR FECHAMENTO");styleButton(quickSim,false);home.addView(quickSim);quickSim.setOnClickListener(v->startActivity(new Intent(this,SimCaixaActivity.class).putExtra("importLot",true)));
@@ -239,7 +241,7 @@ jobs:
                   acesso.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
                   Button screen = new Button(this);
-                  screen.setText("ATIVAR LEITURA DE TELA");
+                  screen.setText("GERENCIAR LEITURA DE TELA");
                   settingsPage.addView(screen);
                   screen.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
                   status = new TextView(this);
@@ -571,11 +573,11 @@ jobs:
           mkdir -p app/src/main/res/xml
           cat > app/src/main/res/xml/screen_monitor.xml <<'EOF'
           <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-              android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
+              android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
               android:accessibilityFeedbackType="feedbackGeneric"
               android:notificationTimeout="100"
               android:packageNames="com.maisentregas.entregador.v2.yesentregaseservicos"
-              android:accessibilityFlags="flagIncludeNotImportantViews"
+              android:accessibilityFlags="flagDefault"
               android:canRetrieveWindowContent="true"/>
           EOF
           cat > app/src/main/java/br/prototipo/simauto/ScreenMonitor.java <<'EOF'
@@ -605,15 +607,11 @@ jobs:
                       if(c!=null){try{collect(c,b,depth+1);}finally{c.recycle();}}
                   }
               }
-              private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
-              private final Runnable retry=()->scan();
               @Override public void onAccessibilityEvent(AccessibilityEvent e){
                   if(e==null || e.getPackageName()==null || !isYes(e.getPackageName().toString()))return;
-                  scan();
-                  handler.removeCallbacks(retry);
-                  handler.postDelayed(retry,150);
-                  handler.postDelayed(retry,350);
-                  handler.postDelayed(retry,700);
+                  AccessibilityNodeInfo source=e.getSource();
+                  if(source==null)return;
+                  try{if(source.getPackageName()!=null && isYes(source.getPackageName().toString()))scan();}finally{source.recycle();}
               }
               private void scan(){
                   if("off".equals(getSharedPreferences("YES_AUTO",0).getString("mode","manual")))return;
@@ -680,12 +678,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='2.9'" apk-info.txt
-          cp "$APK" YES-AUTO-v2.9.apk
+          grep -F "versionName='3.0'" apk-info.txt
+          cp "$APK" YES-AUTO-v3.0.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v2.9
-          path: YES-AUTO-v2.9.apk
+          name: YES-AUTO-v3.0
+          path: YES-AUTO-v3.0.apk
           if-no-files-found: error
