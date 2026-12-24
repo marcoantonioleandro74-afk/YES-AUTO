@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 10
-                  versionName '1.9'
+                  versionCode 11
+                  versionName '2.0'
               }
           }
           EOF
@@ -74,7 +74,7 @@ jobs:
               <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:label="YES-AUTO 1.9">
+                  android:label="YES-AUTO 2.0">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -83,6 +83,7 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
                   </activity>
+                  <activity android:name=".CaixaActivity" android:exported="false"/>
                   <service
                       android:name=".NotificationMonitorService"
                       android:label="YES-AUTO - Monitor de notificações"
@@ -125,12 +126,12 @@ jobs:
                   tela.setPadding(36,36,36,36);
 
                   TextView titulo = new TextView(this);
-                  titulo.setText("YES-AUTO 1.9");
+                  titulo.setText("YES-AUTO 2.0");
                   titulo.setTextSize(28);
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 1.9 | compilação 10 | diagnóstico ativo");
+                  build.setText("Versão 2.0 | compilação 11 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -138,6 +139,10 @@ jobs:
                   subtitulo.setTextSize(16);
                   tela.addView(subtitulo);
 
+                  Button caixa = new Button(this);
+                  caixa.setText("ABRIR CAIXA INTELIGENTE");
+                  tela.addView(caixa);
+                  caixa.setOnClickListener(v -> startActivity(new Intent(this,CaixaActivity.class)));
                   TextView label = new TextView(this);
                   label.setText("Valor mínimo do pedido (R$)");
                   label.setPadding(0,28,0,0);
@@ -234,6 +239,72 @@ jobs:
                   String enabled = Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
                   boolean ok = enabled != null && enabled.contains(getPackageName());
                   status.setText((ok ? "Status: acesso às notificações ATIVADO" : "Status: falta ativar o acesso às notificações") + "\nAlertas: " + (((android.app.NotificationManager)getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled() ? "permitidos" : "bloqueados"));
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/br/prototipo/simauto/CaixaActivity.java <<'EOF'
+          package br.prototipo.simauto;
+          import android.app.*;
+          import android.os.Bundle;
+          import android.content.Intent;
+          import android.widget.*;
+          import android.text.InputType;
+          import org.json.*;
+          import java.math.BigDecimal;
+          import java.util.Locale;
+          
+          public class CaixaActivity extends Activity {
+              LinearLayout root, list;
+              EditText lote, pedido, valor, recebido, obs;
+              Spinner forma;
+              TextView resumo;
+              JSONArray rows=new JSONArray();
+              android.content.SharedPreferences prefs;
+              String[] formas={"Dinheiro","Cartão","Pix","Pago no app"};
+              String report="";
+              TextView label(String t){TextView v=new TextView(this);v.setText(t);v.setTextSize(17);root.addView(v);return v;}
+              EditText field(String hint,boolean money){EditText e=new EditText(this);e.setHint(hint);if(money)e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);root.addView(e);return e;}
+              void button(String t,Runnable r){Button b=new Button(this);b.setText(t);root.addView(b);b.setOnClickListener(v->r.run());}
+              long cents(String s){String t=s.trim();if(t.contains(","))t=t.replace(".","").replace(",",".");long n=new BigDecimal(t).movePointRight(2).longValueExact();if(n<0||n>100000000L)throw new IllegalArgumentException();return n;}
+              String money(long n){return java.text.NumberFormat.getCurrencyInstance(new Locale("pt","BR")).format(BigDecimal.valueOf(n,2));}
+              @Override public void onCreate(Bundle b){
+                  super.onCreate(b);prefs=getSharedPreferences("CAIXA_LOCAL",0);
+                  try{rows=new JSONArray(prefs.getString("rows","[]"));}catch(Exception e){}
+                  root=new LinearLayout(this);root.setOrientation(1);root.setPadding(28,28,28,28);
+                  ScrollView sc=new ScrollView(this);sc.addView(root);setContentView(sc);
+                  label("CAIXA INTELIGENTE — acerto de lote");
+                  lote=field("Lote / estabelecimento",false);lote.setText(prefs.getString("lote",""));
+                  pedido=field("Número do pedido",false);valor=field("Valor a cobrar (R$)",true);
+                  forma=new Spinner(this);forma.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,formas));root.addView(forma);
+                  recebido=field("Dinheiro recebido (R$)",true);obs=field("Observações / referência / texto da comanda",false);
+                  button("ADICIONAR ENTREGA",()->add());
+                  resumo=label("");list=new LinearLayout(this);list.setOrientation(1);root.addView(list);
+                  button("COMPARTILHAR ACERTO",()->{save();render();Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,report);startActivity(Intent.createChooser(i,"Compartilhar acerto"));});
+                  button("NOVO LOTE — LIMPAR",()->new AlertDialog.Builder(this).setMessage("Apagar o lote atual? Compartilhe o relatório antes.").setNegativeButton("Cancelar",null).setPositiveButton("Limpar",(d,w)->{rows=new JSONArray();lote.setText("");save();render();}).show());
+                  render();
+              }
+              void save(){prefs.edit().putString("rows",rows.toString()).putString("lote",lote.getText().toString()).apply();}
+              @Override protected void onPause(){save();super.onPause();}
+              void add(){try{
+                  String id=pedido.getText().toString().trim();if(id.isEmpty())throw new IllegalArgumentException();
+                  for(int j=0;j<rows.length();j++)if(id.equals(rows.getJSONObject(j).optString("id"))) {pedido.setError("Pedido já lançado");return;}
+                  long v=cents(valor.getText().toString());int f=forma.getSelectedItemPosition();long p=f==0?cents(recebido.getText().toString()):v;
+                  JSONObject o=new JSONObject();o.put("id",id);o.put("v",v);o.put("p",p);o.put("f",f);o.put("obs",obs.getText().toString());rows.put(o);save();render();
+                  pedido.setText("");valor.setText("");recebido.setText("");obs.setText("");
+              }catch(Exception e){Toast.makeText(this,"Confira número do pedido e valores",Toast.LENGTH_LONG).show();}}
+              void render(){
+                  long[] totals=new long[4];long cash=0,change=0,missing=0;list.removeAllViews();
+                  StringBuilder b=new StringBuilder("ACERTO — "+lote.getText()+"\n");
+                  for(int j=0;j<rows.length();j++){JSONObject o=rows.optJSONObject(j);if(o==null)continue;
+                      long v=o.optLong("v"),p=o.optLong("p");int f=o.optInt("f");if(f<0||f>3)continue;totals[f]+=v;
+                      String line=o.optString("id")+" | "+formas[f]+" | "+money(v);
+                      if(f==0){cash+=Math.min(v,p);change+=Math.max(0,p-v);missing+=Math.max(0,v-p);line+=" | recebido "+money(p)+" | troco "+money(Math.max(0,p-v))+" | falta "+money(Math.max(0,v-p));}
+                      b.append(line).append('\n');TextView t=new TextView(this);t.setText(line+"\n"+o.optString("obs"));list.addView(t);
+                      final int idx=j;Button del=new Button(this);del.setText("Remover pedido "+o.optString("id"));list.addView(del);del.setOnClickListener(x->new AlertDialog.Builder(this).setMessage("Remover este pedido?").setNegativeButton("Cancelar",null).setPositiveButton("Remover",(d,w)->{rows.remove(idx);save();render();}).show());
+                  }
+                  String summary="Dinheiro a cobrar: "+money(totals[0])+"\nDinheiro líquido recebido: "+money(cash)+"\nTroco devolvido: "+money(change)+"\nFalta receber: "+money(missing)+"\nCartão: "+money(totals[1])+"\nPix: "+money(totals[2])+"\nPago no app: "+money(totals[3])+"\nTotal do lote: "+money(totals[0]+totals[1]+totals[2]+totals[3]);
+                  resumo.setText(summary);report=b.append(summary).toString();
               }
           }
           EOF
@@ -436,12 +507,12 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='1.9'" apk-info.txt
-          cp "$APK" YES-AUTO-v1.9.apk
+          grep -F "versionName='2.0'" apk-info.txt
+          cp "$APK" YES-AUTO-v2.0.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v1.9
-          path: YES-AUTO-v1.9.apk
+          name: YES-AUTO-v2.0
+          path: YES-AUTO-v2.0.apk
           if-no-files-found: error
