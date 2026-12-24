@@ -62,12 +62,19 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 17
-                  versionName '2.6'
+                  versionCode 18
+                  versionName '2.7'
               }
           }
           EOF
 
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/yes_icon.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#0B1220" android:pathData="M0,0H108V108H0Z"/>
+              <path android:fillColor="#4ADE80" android:pathData="M61,15L24,61H49L42,93L84,44H58Z"/>
+          </vector>
+          EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -75,7 +82,8 @@ jobs:
               <application
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:label="YES-AUTO 2.6">
+                  android:icon="@drawable/yes_icon"
+                  android:label="YES-AUTO 2.7">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -129,21 +137,21 @@ jobs:
                   android.content.SharedPreferences prefs = getSharedPreferences("YES_AUTO",0);
                   LinearLayout tela = new LinearLayout(this);
                   tela.setOrientation(1);
-                  tela.setBackgroundColor(0xff0b1018);
-                  tela.setPadding(36,36,36,36);
+                  tela.setBackgroundColor(0xff0b1220);
+                  tela.setPadding(24,24,24,24);
 
                   TextView titulo = new TextView(this);
-                  titulo.setText("YES-AUTO 2.6");
+                  titulo.setText("⚡ YES-AUTO");
                   titulo.setTextSize(32);
                   titulo.setTextColor(0xff4ade80);
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 2.6 | compilação 17 | diagnóstico ativo");
+                  build.setText("Versão 2.7 | compilação 18 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
-                  subtitulo.setText("Monitor de oportunidades - Yes Entregas");
+                  subtitulo.setText("Assistente inteligente de entregas");
                   subtitulo.setTextSize(16);
                   tela.addView(subtitulo);
                   home=new LinearLayout(this);home.setOrientation(1);tela.addView(home);
@@ -151,9 +159,9 @@ jobs:
                   settingsPage=new LinearLayout(this);settingsPage.setOrientation(1);tela.addView(settingsPage);
                   homeStatus=card(home,"Monitoramento");
                   homeCash=card(home,"Caixa do lote atual");
-                  Button quick=new Button(this);quick.setText("ABRIR CAIXA INTELIGENTE");home.addView(quick);quick.setOnClickListener(v->startActivity(new Intent(this,CaixaActivity.class)));
-                  Button quickSim=new Button(this);quickSim.setText("CONFERIR FECHAMENTO");home.addView(quickSim);quickSim.setOnClickListener(v->startActivity(new Intent(this,SimCaixaActivity.class).putExtra("importLot",true)));
-                  card(home,"Rotas e histórico: em desenvolvimento");
+                  Button quick=new Button(this);quick.setText("CAIXA INTELIGENTE");styleButton(quick,true);home.addView(quick);quick.setOnClickListener(v->startActivity(new Intent(this,CaixaActivity.class)));
+                  Button quickSim=new Button(this);quickSim.setText("CONFERIR FECHAMENTO");styleButton(quickSim,false);home.addView(quickSim);quickSim.setOnClickListener(v->startActivity(new Intent(this,SimCaixaActivity.class).putExtra("importLot",true)));
+                  card(home,"Rotas e histórico • em desenvolvimento");
                   card(cashPage,"Caixa inteligente • controle e conferência");
                   card(settingsPage,"Configurações de monitoramento");
 
@@ -261,8 +269,8 @@ jobs:
                   settingsPage.addView(instrucoes);
                   scroll = new ScrollView(this);
                   scroll.addView(tela);
-                  LinearLayout shell=new LinearLayout(this);shell.setOrientation(1);shell.setBackgroundColor(0xff0b1018);
-                  LinearLayout nav=new LinearLayout(this);nav.setOrientation(0);nav.setBackgroundColor(0xff192331);
+                  LinearLayout shell=new LinearLayout(this);shell.setOrientation(1);shell.setBackgroundColor(0xff0b1220);
+                  LinearLayout nav=new LinearLayout(this);nav.setOrientation(0);nav.setBackgroundColor(0xff142337);
                   String[] labels={"Início","Caixa","Ajustes"};
                   for(int j=0;j<3;j++){final int idx=j;tabs[j]=new Button(this);tabs[j].setAllCaps(false);tabs[j].setText(labels[j]);nav.addView(tabs[j],new LinearLayout.LayoutParams(0,-2,1));tabs[j].setOnClickListener(v->showTab(idx));}
                   shell.addView(nav,new LinearLayout.LayoutParams(-1,-2));
@@ -279,9 +287,15 @@ jobs:
                   atualizarStatus();
               }
 
+              void styleButton(Button b,boolean primary){
+                  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+                  bg.setColor(primary?0xff166534:0xff24364c);bg.setCornerRadius(22);b.setBackground(bg);
+                  b.setTextColor(0xfff1f5f9);b.setMinHeight((int)(52*getResources().getDisplayMetrics().density));
+                  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,8,0,8);b.setLayoutParams(lp);
+              }
               TextView card(LinearLayout parent,String text){
                   TextView t=new TextView(this);t.setText(text);t.setTextSize(19);t.setTextColor(0xffe5e7eb);t.setPadding(24,24,24,24);
-                  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xff192331);bg.setCornerRadius(24);t.setBackground(bg);
+                  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xff142337);bg.setCornerRadius(24);t.setBackground(bg);
                   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,12,0,12);parent.addView(t,lp);return t;
               }
               void showTab(int n){currentTab=n;home.setVisibility(n==0?0:8);cashPage.setVisibility(n==1?0:8);settingsPage.setVisibility(n==2?0:8);for(int i=0;i<3;i++)tabs[i].setTextColor(i==n?0xff4ade80:0xffe5e7eb);scroll.scrollTo(0,0);atualizarStatus();}
@@ -326,7 +340,7 @@ jobs:
               void button(String t,Runnable action){Button b=new Button(this);b.setText(t);root.addView(b);b.setOnClickListener(v->action.run());}
               void label(String t){TextView v=new TextView(this);v.setText(t);v.setTextSize(17);root.addView(v);}
               @Override public void onCreate(Bundle b){
-                  super.onCreate(b);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(28,28,28,28);root.setBackgroundColor(0xff0b1018);
+                  super.onCreate(b);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(28,28,28,28);root.setBackgroundColor(0xff0b1220);
                   ScrollView sc=new ScrollView(this);sc.addView(root);setContentView(sc);
                   label("SIMULADOR DE FECHAMENTO");label("Não altera o caixa real. Informe o dinheiro líquido após devolver o troco.");
                   for(int i=0;i<6;i++){label(names[i]);fields[i]=new EditText(this);fields[i].setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);fields[i].setText("0");root.addView(fields[i]);}
@@ -374,7 +388,7 @@ jobs:
               @Override public void onCreate(Bundle b){
                   super.onCreate(b);prefs=getSharedPreferences("CAIXA_LOCAL",0);
                   try{rows=new JSONArray(prefs.getString("rows","[]"));}catch(Exception e){}
-                  root=new LinearLayout(this);root.setOrientation(1);root.setPadding(28,28,28,28);root.setBackgroundColor(0xff0b1018);
+                  root=new LinearLayout(this);root.setOrientation(1);root.setPadding(28,28,28,28);root.setBackgroundColor(0xff0b1220);
                   ScrollView sc=new ScrollView(this);sc.addView(root);setContentView(sc);
                   label("CAIXA INTELIGENTE — acerto de lote");
                   lote=field("Lote / estabelecimento",false);lote.setText(prefs.getString("lote",""));
@@ -645,12 +659,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='2.6'" apk-info.txt
-          cp "$APK" YES-AUTO-v2.6.apk
+          grep -F "versionName='2.7'" apk-info.txt
+          cp "$APK" YES-AUTO-v2.7.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v2.6
-          path: YES-AUTO-v2.6.apk
+          name: YES-AUTO-v2.7
+          path: YES-AUTO-v2.7.apk
           if-no-files-found: error
