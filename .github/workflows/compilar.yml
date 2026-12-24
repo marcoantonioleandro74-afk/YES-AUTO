@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 22
-                  versionName '3.1'
+                  versionCode 23
+                  versionName '3.2'
               }
           }
           EOF
@@ -83,7 +83,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 3.1">
+                  android:label="YES-AUTO 3.2">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -95,6 +95,7 @@ jobs:
                   <activity android:name=".SimCaixaActivity" android:exported="false"/>
                   <activity android:name=".CaixaActivity" android:exported="false"/>
                   <activity android:name=".BackupActivity" android:exported="false"/>
+                  <activity android:name=".ProfileActivity" android:exported="false"/>
                   <service
                       android:name=".NotificationMonitorService"
                       android:label="YES-AUTO - Monitor de notificações"
@@ -148,7 +149,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 3.1 | compilação 22 | diagnóstico ativo");
+                  build.setText("Versão 3.2 | compilação 23 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -167,6 +168,7 @@ jobs:
                   card(home,"Rotas • em desenvolvimento"); Button hist=new Button(this);hist.setText("HISTÓRICO DE LOTES");home.addView(hist);hist.setOnClickListener(v->startActivity(new Intent(this,CaixaActivity.class).putExtra("history",true)));
                   card(cashPage,"Caixa inteligente • controle e conferência");
                   card(settingsPage,"Configurações de monitoramento");
+                  Button profile=new Button(this);profile.setText("PERFIL DE DESEMPENHO REALME");settingsPage.addView(profile);profile.setOnClickListener(v->startActivity(new Intent(this,ProfileActivity.class)));
                   Button backup=new Button(this);backup.setText("BACKUP E RESTAURAÇÃO");settingsPage.addView(backup);backup.setOnClickListener(v->startActivity(new Intent(this,BackupActivity.class)));
 
                   Button caixa = new Button(this);
@@ -320,6 +322,30 @@ jobs:
                   boolean ok = enabled != null && enabled.contains(getPackageName());
                   status.setText((ok ? "Status: acesso às notificações ATIVADO" : "Status: falta ativar o acesso às notificações") + "\nAlertas: " + (((android.app.NotificationManager)getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled() ? "permitidos" : "bloqueados"));
               }
+          }
+          EOF
+
+          cat > app/src/main/java/br/prototipo/simauto/ProfileActivity.java <<'EOF'
+          package br.prototipo.simauto;
+          import android.app.*;
+          import android.os.Bundle;
+          import android.content.*;
+          import android.provider.Settings;
+          import android.widget.*;
+          import android.view.Display;
+          import java.io.*;
+          public class ProfileActivity extends Activity {
+              LinearLayout panel; EditText notes; TextView current;
+              String guide="PERFIL DE REFERÊNCIA — Realme C71 5G\nHistórico de ajustes, não confirmação do estado atual.\n\nTela: preferência 120 Hz; indicador de Hertz foi testado. Rever em Tela e brilho. Usar padrão do fabricante para reversão.\nAssistente de jogos: Yes Entregas adicionada; modo GT testado. Configurar manualmente no assistente, se disponível; remover Yes e escolher Equilibrado para reversão.\nBateria: Yes sem restrição e inicialização automática, conforme opções do fabricante. Para reverter, usar otimização padrão.\nRAM: 8 GB físicos; expansão de RAM testada, valor atual não confirmado. Não forçar limpeza de processos.\nRede: Vivo, testes 4G/5G, APN e DNS, WARP WireGuard/MASQUE. Preferir APN padrão da operadora e rede automática; DNS automático para reversão. VPN opcional, não necessária.\nTela ativa: testada durante trabalho; restaurar tempo de suspensão habitual.\nADB, Shizuku e alterações de pacotes: não restaurar automaticamente. Podem conflitar com bancos. Não desativar componentes do sistema. Não há lista completa dos comandos anteriores.\nAcessibilidade: restrita à Yes, mas pode provocar bloqueio bancário. Respeitar as orientações dos bancos.\nEste perfil é um guia manual, não uma restauração privilegiada do Android.";
+              @Override public void onCreate(Bundle b){super.onCreate(b);panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(28,48,28,32);ScrollView sc=new ScrollView(this);sc.addView(panel);setContentView(sc);TextView title=new TextView(this);title.setText("PERFIL DE DESEMPENHO");title.setTextSize(24);panel.addView(title);current=new TextView(this);panel.addView(current);TextView t=new TextView(this);t.setText(guide);panel.addView(t);notes=new EditText(this);notes.setHint("Anote os ajustes confirmados no aparelho");notes.setText(getSharedPreferences("PROFILE_LOCAL",0).getString("notes",""));panel.addView(notes);button("SALVAR ANOTAÇÕES",()->{save();Toast.makeText(this,"Anotações salvas",Toast.LENGTH_SHORT).show();});button("CONFIGURAÇÕES DE TELA",()->open(Settings.ACTION_DISPLAY_SETTINGS));button("CONFIGURAÇÕES DE BATERIA",()->open(Settings.ACTION_BATTERY_SAVER_SETTINGS));button("CONFIGURAÇÕES DE REDE",()->open(Settings.ACTION_WIRELESS_SETTINGS));button("CONFIGURAÇÕES DE APLICATIVOS",()->open(Settings.ACTION_APPLICATION_SETTINGS));button("EXPORTAR PERFIL",()->{save();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("text/plain");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"YES-AUTO-perfil-realme.txt");startActivityForResult(i,601);});}
+              void button(String text,Runnable r){Button b=new Button(this);b.setText(text);panel.addView(b);b.setOnClickListener(v->r.run());}
+              void open(String action){try{startActivity(new Intent(action));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}
+              void save(){getSharedPreferences("PROFILE_LOCAL",0).edit().putString("notes",notes.getText().toString()).apply();}
+              String snapshot(){Display d=getWindowManager().getDefaultDisplay();return "Leitura atual (não altera o sistema)\nModelo: "+android.os.Build.MODEL+"\nTaxa de atualização ativa: "+d.getRefreshRate()+" Hz\nTaxa mínima registrada: "+read("min_refresh_rate")+"\nTaxa máxima registrada: "+read("peak_refresh_rate")+"\nTempo de suspensão (ms): "+read("screen_off_timeout");}
+              String read(String k){try{String v=Settings.System.getString(getContentResolver(),k);return v==null?"indisponível":v;}catch(Exception e){return "indisponível";}}
+              @Override protected void onResume(){super.onResume();current.setText(snapshot());}
+              @Override protected void onPause(){save();super.onPause();}
+              @Override protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(req!=601||res!=RESULT_OK||data==null||data.getData()==null)return;try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){out.write((snapshot()+"\n\n"+guide+"\n\nAnotações:\n"+notes.getText()).getBytes("UTF-8"));Toast.makeText(this,"Perfil exportado",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Falha na exportação",Toast.LENGTH_LONG).show();}}
           }
           EOF
 
@@ -706,12 +732,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='3.1'" apk-info.txt
-          cp "$APK" YES-AUTO-v3.1.apk
+          grep -F "versionName='3.2'" apk-info.txt
+          cp "$APK" YES-AUTO-v3.2.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v3.1
-          path: YES-AUTO-v3.1.apk
+          name: YES-AUTO-v3.2
+          path: YES-AUTO-v3.2.apk
           if-no-files-found: error
