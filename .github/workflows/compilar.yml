@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 21
-                  versionName '3.0'
+                  versionCode 22
+                  versionName '3.1'
               }
           }
           EOF
@@ -83,7 +83,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 3.0">
+                  android:label="YES-AUTO 3.1">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -94,6 +94,7 @@ jobs:
                   </activity>
                   <activity android:name=".SimCaixaActivity" android:exported="false"/>
                   <activity android:name=".CaixaActivity" android:exported="false"/>
+                  <activity android:name=".BackupActivity" android:exported="false"/>
                   <service
                       android:name=".NotificationMonitorService"
                       android:label="YES-AUTO - Monitor de notificações"
@@ -147,7 +148,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 3.0 | compilação 21 | diagnóstico ativo");
+                  build.setText("Versão 3.1 | compilação 22 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -166,6 +167,7 @@ jobs:
                   card(home,"Rotas • em desenvolvimento"); Button hist=new Button(this);hist.setText("HISTÓRICO DE LOTES");home.addView(hist);hist.setOnClickListener(v->startActivity(new Intent(this,CaixaActivity.class).putExtra("history",true)));
                   card(cashPage,"Caixa inteligente • controle e conferência");
                   card(settingsPage,"Configurações de monitoramento");
+                  Button backup=new Button(this);backup.setText("BACKUP E RESTAURAÇÃO");settingsPage.addView(backup);backup.setOnClickListener(v->startActivity(new Intent(this,BackupActivity.class)));
 
                   Button caixa = new Button(this);
                   caixa.setText("ABRIR CAIXA INTELIGENTE");
@@ -318,6 +320,32 @@ jobs:
                   boolean ok = enabled != null && enabled.contains(getPackageName());
                   status.setText((ok ? "Status: acesso às notificações ATIVADO" : "Status: falta ativar o acesso às notificações") + "\nAlertas: " + (((android.app.NotificationManager)getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled() ? "permitidos" : "bloqueados"));
               }
+          }
+          EOF
+
+          cat > app/src/main/java/br/prototipo/simauto/BackupActivity.java <<'EOF'
+          package br.prototipo.simauto;
+          import android.app.*;
+          import android.os.Bundle;
+          import android.content.*;
+          import android.widget.*;
+          import java.io.*;
+          import java.util.*;
+          import java.util.zip.*;
+          import org.json.*;
+          public class BackupActivity extends Activity {
+              final String[] keys={"rows","audit","history","lote"};
+              final String[] settings={"valor","storeName","storeStart","storeEnd","storeFilter","rejectSim"};
+              @Override public void onCreate(Bundle b){super.onCreate(b);LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setPadding(32,48,32,32);setContentView(p);TextView t=new TextView(this);t.setText("Backup local de lotes, imagens e filtros. O ZIP não é criptografado: guarde em local privado. Restaurar substitui os registros atuais. Acessibilidade e notificações não são restauradas.");p.addView(t);Button a=new Button(this);a.setText("EXPORTAR BACKUP");p.addView(a);a.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/zip");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"YES-AUTO-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date())+".zip");startActivityForResult(i,501);});Button c=new Button(this);c.setText("RESTAURAR BACKUP");p.addView(c);c.setOnClickListener(v->new AlertDialog.Builder(this).setMessage("A restauração substitui lotes e filtros atuais. Exporte um backup antes. Continuar?").setNegativeButton("Cancelar",null).setPositiveButton("Selecionar arquivo",(d,w)->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("application/zip");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,502);}).show());}
+              void msg(String t){runOnUiThread(()->new AlertDialog.Builder(this).setMessage(t).setPositiveButton("OK",null).show());}
+              @Override protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(res!=RESULT_OK||data==null||data.getData()==null)return;android.net.Uri uri=data.getData();new Thread(()->{try{if(req==501)exportZip(uri);else if(req==502)restoreZip(uri);else return;msg(req==501?"Backup exportado. Guarde o arquivo em local seguro.":"Backup restaurado. Monitoramento desligado; revise os filtros.");}catch(Exception e){msg("Operação não concluída: "+e.getClass().getSimpleName());}}).start();}
+              void exportZip(android.net.Uri uri)throws Exception{JSONObject meta=new JSONObject();meta.put("format",1);JSONObject cash=new JSONObject(),cfg=new JSONObject();android.content.SharedPreferences cp=getSharedPreferences("CAIXA_LOCAL",0),sp=getSharedPreferences("YES_AUTO",0);for(String k:keys)cash.put(k,cp.getString(k,k.equals("lote")?"":"[]"));for(String k:settings){Object v=sp.getAll().get(k);if(v!=null)cfg.put(k,v);}meta.put("cash",cash);meta.put("settings",cfg);try(ZipOutputStream z=new ZipOutputStream(getContentResolver().openOutputStream(uri,"wt"))){z.putNextEntry(new ZipEntry("manifest.json"));z.write(meta.toString().getBytes("UTF-8"));z.closeEntry();File[] fs=new File(getFilesDir(),"proof").listFiles();if(fs!=null)for(File f:fs){if(!f.isFile()||!f.getName().matches("[a-f0-9-]{36}"))continue;z.putNextEntry(new ZipEntry("proof/"+f.getName()));try(InputStream in=new FileInputStream(f)){copy(in,z,20L*1024*1024);}z.closeEntry();}}}
+              long copy(InputStream in,OutputStream out,long max)throws Exception{byte[] b=new byte[8192];long total=0;int n;while((n=in.read(b))!=-1){total+=n;if(total>max)throw new IOException("limit");out.write(b,0,n);}return total;}
+              void restoreZip(android.net.Uri uri)throws Exception{File stage=new File(getCacheDir(),"restore-"+UUID.randomUUID());if(!stage.mkdirs())throw new IOException();try{JSONObject meta=null;long total=0;Set<String> names=new HashSet<>();try(ZipInputStream z=new ZipInputStream(getContentResolver().openInputStream(uri))){ZipEntry e;while((e=z.getNextEntry())!=null){String n=e.getName();if(!names.add(n)||names.size()>10001)throw new IOException();if(n.equals("manifest.json")){ByteArrayOutputStream b=new ByteArrayOutputStream();total+=copy(z,b,16L*1024*1024);meta=new JSONObject(b.toString("UTF-8"));}else if(n.matches("proof/[a-f0-9-]{36}")){try(OutputStream o=new FileOutputStream(new File(stage,n.substring(6)))){total+=copy(z,o,20L*1024*1024);}}else throw new IOException();if(total>512L*1024*1024)throw new IOException();z.closeEntry();}}
+              if(meta==null||meta.getInt("format")!=1)throw new IOException();JSONObject cash=meta.getJSONObject("cash"),cfg=meta.getJSONObject("settings");for(String k:keys){String v=cash.getString(k);if(!k.equals("lote"))new JSONArray(v);}File dir=new File(getFilesDir(),"proof");if(!dir.exists()&&!dir.mkdirs())throw new IOException();File[] fs=stage.listFiles();if(fs!=null)for(File f:fs){File dest=new File(dir,f.getName());if(dest.exists()){if(!same(f,dest))throw new IOException("conflict");continue;}if(!f.renameTo(dest))throw new IOException();}
+              SharedPreferences.Editor ce=getSharedPreferences("CAIXA_LOCAL",0).edit();for(String k:keys)ce.putString(k,cash.getString(k));if(!ce.commit())throw new IOException();SharedPreferences.Editor se=getSharedPreferences("YES_AUTO",0).edit();for(String k:settings){if(!cfg.has(k)){se.remove(k);continue;}if(k.equals("storeFilter")||k.equals("rejectSim"))se.putBoolean(k,cfg.optBoolean(k));else se.putString(k,cfg.optString(k));}se.putString("mode","off");if(!se.commit())throw new IOException();
+              }finally{File[] fs=stage.listFiles();if(fs!=null)for(File f:fs)f.delete();stage.delete();}}
+              boolean same(File a,File b)throws Exception{if(a.length()!=b.length())return false;try(InputStream x=new BufferedInputStream(new FileInputStream(a));InputStream y=new BufferedInputStream(new FileInputStream(b))){int n;while((n=x.read())!=-1)if(n!=y.read())return false;return y.read()==-1;}}
           }
           EOF
 
@@ -678,12 +706,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='3.0'" apk-info.txt
-          cp "$APK" YES-AUTO-v3.0.apk
+          grep -F "versionName='3.1'" apk-info.txt
+          cp "$APK" YES-AUTO-v3.1.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v3.0
-          path: YES-AUTO-v3.0.apk
+          name: YES-AUTO-v3.1
+          path: YES-AUTO-v3.1.apk
           if-no-files-found: error
