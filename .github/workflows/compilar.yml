@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 29
-                  versionName '3.8'
+                  versionCode 30
+                  versionName '3.9'
               }
           }
           EOF
@@ -85,7 +85,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 3.8">
+                  android:label="YES-AUTO 3.9">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -152,7 +152,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 3.8 | compilação 29 | diagnóstico ativo");
+                  build.setText("Versão 3.9 | compilação 30 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -478,12 +478,28 @@ jobs:
                   forma=new Spinner(this);forma.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,formas));root.addView(forma);
                   recebido=field("Dinheiro recebido (R$)",true);obs=field("Observações / referência / texto da comanda",false);
                   button("ADICIONAR ENTREGA",()->add());
+                  button("INTERPRETAR MENSAGEM DO CHAT",()->chatDraft());
+                  button("PREPARAR FECHAMENTO VITAL",()->{render();new AlertDialog.Builder(this).setTitle("Conferência — não arquivado").setMessage(report+"\nConfira todos os pedidos, retornos, pagamentos mistos e dinheiro físico antes de arquivar.").setPositiveButton("OK",null).show();});
                   button("SIMULAR FECHAMENTO",()->startActivity(new Intent(this,SimCaixaActivity.class).putExtra("importLot",true)));
                   resumo=label("");list=new LinearLayout(this);list.setOrientation(1);root.addView(list);
                   button("COMPARTILHAR ACERTO",()->{save();render();Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,report);startActivity(Intent.createChooser(i,"Compartilhar acerto"));});
                   button("ENCERRAR E ARQUIVAR LOTE",()->new AlertDialog.Builder(this).setMessage("Arquivar lote e iniciar outro?").setNegativeButton("Cancelar",null).setPositiveButton("Arquivar",(d,w)->archive()).show());
                   button("HISTÓRICO DE LOTES",()->history());
                   render();if(getIntent().getBooleanExtra("history",false))history();
+              }
+              void chatDraft(){
+                  EditText input=new EditText(this);input.setHint("Cole sua mensagem do chat do Yes");input.setMinLines(3);
+                  new AlertDialog.Builder(this).setTitle("Interpretador local").setView(input).setNegativeButton("Cancelar",null).setPositiveButton("Analisar",(d,w)->{
+                      String msg=input.getText().toString().trim();
+                      String n=java.text.Normalizer.normalize(msg,java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","").toLowerCase(Locale.ROOT);
+                      boolean cash=n.contains("dinheiro"),card=n.contains("cartao"),pix=n.contains("pix"),cnpj=n.contains("cnpj"),machine=n.contains("maquininha");
+                      boolean returned=n.contains("retorno")||n.contains("recusou")||n.contains("ausente")||n.contains("voltou");
+                      int count=(cash?1:0)+(card?1:0)+(pix?1:0);
+                      String advice=returned?"Possível retorno: registre o motivo e não contabilize como recebido.":count>1?"Pagamento misto: confira cada parcela; lançamento misto ainda não disponível.":pix&&cnpj==machine?"Pix sem destino inequívoco: confirme CNPJ ou maquininha.":count==0?"Forma de pagamento não identificada.":cash?"Dinheiro: confirme valor recebido e troco.":card?"Cartão: confirme valor.":cnpj?"Pix CNPJ: confirme valor.":"Pix maquininha: confirme valor.";
+                      java.util.regex.Matcher m=java.util.regex.Pattern.compile("R\\$\\s*([0-9]+(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+(?:[,.][0-9]{1,2})?)",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(msg);
+                      StringBuilder amounts=new StringBuilder();while(m.find())amounts.append("R$ ").append(m.group(1)).append("  ");
+                      new AlertDialog.Builder(this).setTitle("Sugestão — não lançada").setMessage(advice+"\nValores encontrados: "+amounts+"\n"+msg).setNegativeButton("Descartar",null).setPositiveButton("Copiar para observações",(x,y)->{obs.setText(msg);if(!returned&&count==1){if(cash)forma.setSelection(0);else if(card)forma.setSelection(1);else if(cnpj!=machine)forma.setSelection(cnpj?5:4);}}).show();
+                  }).show();
               }
               void save(){prefs.edit().putString("audit",audit.toString()).putString("rows",rows.toString()).putString("lote",lote.getText().toString()).apply();}
               @Override protected void onPause(){save();super.onPause();}
@@ -512,7 +528,7 @@ jobs:
                   StringBuilder b=new StringBuilder("ACERTO — "+lote.getText()+"\n");
                   for(int j=0;j<rows.length();j++){JSONObject o=rows.optJSONObject(j);if(o==null)continue;
                       long v=o.optLong("v"),p=o.optLong("p");int f=o.optInt("f");if(f<0||f>7)continue;totals[f]+=v;
-                      String line=o.optString("id")+" | "+formas[f]+" | "+money(v);
+                      String line=o.optString("id")+" | "+new String[]{"Dinheiro","Cartão antigo","Pix antigo","Pago no app","Cartão","Cartão","Pix maquininha","Pix CNPJ"}[f]+" | "+money(v);
                       if(f==0){cash+=Math.min(v,p);change+=Math.max(0,p-v);missing+=Math.max(0,v-p);line+=" | recebido "+money(p)+" | troco "+money(Math.max(0,p-v))+" | falta "+money(Math.max(0,v-p));}
                       line+=" | original "+money(o.optLong("original",v))+" | desconto "+money(o.optLong("original",v)-v);
                       b.append(line).append('\n').append(o.optString("obs")).append('\n');TextView t=new TextView(this);t.setText(line+"\n"+o.optString("obs"));list.addView(t);
@@ -699,7 +715,7 @@ jobs:
                   refresh.run();
                   sw.setEnabled(false);
                   Button start=new Button(a);start.setText("CONFIRMAR ACEITE — VITAL FARMA");l.addView(start);
-                  start.setOnClickListener(v->{if(!p.getBoolean("adaptive",false)){Toast.makeText(a,"Ative o modo Vital primeiro",Toast.LENGTH_SHORT).show();return;}p.edit().putBoolean("delivery",true).putLong("gtEpoch",SystemClock.elapsedRealtime()).remove("gtAdvice").apply();refresh.run();Toast.makeText(a,"Selecione Equilibrado no assistente",Toast.LENGTH_LONG).show();});
+                  start.setOnClickListener(v->{if(!p.getBoolean("adaptive",false)){Toast.makeText(a,"Ative o modo Vital primeiro",Toast.LENGTH_SHORT).show();return;}p.edit().putBoolean("delivery",true).remove("returnHint").putLong("gtEpoch",SystemClock.elapsedRealtime()).remove("gtAdvice").apply();refresh.run();Toast.makeText(a,"Selecione Equilibrado no assistente",Toast.LENGTH_LONG).show();});
                   Button end=new Button(a);end.setText("ÚLTIMA ENTREGA FINALIZADA");l.addView(end);
                   end.setOnClickListener(v->{if(!p.getBoolean("adaptive",false))return;p.edit().putBoolean("delivery",false).putLong("gtEpoch",SystemClock.elapsedRealtime()).remove("gtAdvice").apply();refresh.run();Toast.makeText(a,"Aguarde avaliação térmica",Toast.LENGTH_LONG).show();});
                   new AlertDialog.Builder(a).setTitle("GT adaptativo").setView(l).setPositiveButton("Fechar",null).show();
@@ -873,6 +889,15 @@ jobs:
                   collect(root,b,0);
                   String t=b.toString(), lower=t.toLowerCase(Locale.ROOT);
                   android.content.SharedPreferences p=getSharedPreferences("YES_AUTO",0);
+                  if(getSharedPreferences("THERMAL_LOCAL",0).getBoolean("delivery",false)&&lower.contains("cheguei ao local de retorno")&&ThermalControl.vitalMatch(t)){
+                      android.content.SharedPreferences cp=getSharedPreferences("THERMAL_LOCAL",0);
+                      if(!cp.getBoolean("returnHint",false)){
+                          cp.edit().putBoolean("returnHint",true).apply();
+                          NotificationManager manager=getSystemService(NotificationManager.class);
+                          manager.createNotificationChannel(new NotificationChannel("cash_review","Conferência do caixa",NotificationManager.IMPORTANCE_HIGH));
+                          manager.notify(807,new Notification.Builder(this,"cash_review").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Possível chegada à Vital").setContentText("Abra o Caixa Inteligente e confira o fechamento.").setAutoCancel(true).build());
+                      }
+                  }
                   if(!lower.contains("nova corrida") && !(lower.contains("aceitar") && lower.contains("recusar")))return;
                   ThermalControl.observeVital(this,t);
                   if(!ThermalControl.allowsOffer(this,t))return;
@@ -928,12 +953,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='3.8'" apk-info.txt
-          cp "$APK" YES-AUTO-v3.8.apk
+          grep -F "versionName='3.9'" apk-info.txt
+          cp "$APK" YES-AUTO-v3.9.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v3.8
-          path: YES-AUTO-v3.8.apk
+          name: YES-AUTO-v3.9
+          path: YES-AUTO-v3.9.apk
           if-no-files-found: error
