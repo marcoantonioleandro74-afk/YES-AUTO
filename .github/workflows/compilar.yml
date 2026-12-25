@@ -405,10 +405,10 @@ jobs:
           import org.json.*;
           public class SimCaixaActivity extends Activity {
               LinearLayout root;
-              EditText[] fields=new EditText[10];
+              EditText[] fields=new EditText[9];
               TextView result;
               String report="";
-              String[] names={"Troco inicial","Dinheiro recebido","Troco devolvido","Cartão de crédito","Cartão de débito","Pix maquininha","Pix chave CNPJ","Pago no app","Cartão/Pix antigo não classificado","Dinheiro contado na bolsa"};
+              String[] names={"Troco inicial","Dinheiro recebido","Troco devolvido","Cartão (crédito/débito)","Pix maquininha","Pix chave CNPJ","Pago no app","Pix antigo não classificado","Dinheiro contado na bolsa"};
               long cents(String s){String t=s.trim();if(t.isEmpty())return 0;if(t.contains(","))t=t.replace(".","").replace(",",".");long n=new BigDecimal(t).movePointRight(2).longValueExact();if(n<0||n>100000000L)throw new IllegalArgumentException();return n;}
               String money(long n){return java.text.NumberFormat.getCurrencyInstance(new Locale("pt","BR")).format(BigDecimal.valueOf(n,2));}
               void button(String t,Runnable action){Button b=new Button(this);b.setText(t);root.addView(b);b.setOnClickListener(v->action.run());}
@@ -417,9 +417,9 @@ jobs:
                   super.onCreate(b);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(28,28,28,28);root.setBackgroundColor(0xff0b1220);
                   ScrollView sc=new ScrollView(this);sc.addView(root);setContentView(sc);
                   label("SIMULADOR DE FECHAMENTO");label("Não altera o caixa real. Informe os valores brutos e o troco devolvido.");
-                  for(int i=0;i<10;i++){label(names[i]);fields[i]=new EditText(this);fields[i].setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);fields[i].setText("0");root.addView(fields[i]);}
-                  fields[9].setText("");fields[9].setHint("Conte o dinheiro físico");
-                  button("CARREGAR EXEMPLO",()->{String[] a={"50","170","20","80","60","120","90","100","0","200"};for(int i=0;i<10;i++)fields[i].setText(a[i]);calculate();});
+                  for(int i=0;i<9;i++){label(names[i]);fields[i]=new EditText(this);fields[i].setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);fields[i].setText("0");root.addView(fields[i]);}
+                  fields[8].setText("");fields[8].setHint("Conte o dinheiro físico");
+                  button("CARREGAR EXEMPLO",()->{String[] a={"50","170","20","140","120","90","100","0","200"};for(int i=0;i<9;i++)fields[i].setText(a[i]);calculate();});
                   button("IMPORTAR LOTE ATUAL",()->loadLot());
                   button("CONFERIR FECHAMENTO",()->calculate());
                   result=new TextView(this);result.setTextSize(20);result.setPadding(16,16,16,16);root.addView(result);
@@ -427,10 +427,10 @@ jobs:
                   for(EditText e:fields)e.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){} public void onTextChanged(CharSequence s,int a,int b,int c){calculate();} public void afterTextChanged(android.text.Editable e){}});
                   if(getIntent().getBooleanExtra("importLot",false))loadLot();else calculate();
               }
-              void loadLot(){try{JSONArray a=new JSONArray(getSharedPreferences("CAIXA_LOCAL",0).getString("rows","[]"));long[] t=new long[10];for(int j=0;j<a.length();j++){JSONObject o=a.getJSONObject(j);int f=o.optInt("f");long v=o.optLong("v"),p=o.optLong("p");if(f==0){t[1]+=p;t[2]+=Math.max(0,p-v);}else if(f==1||f==2)t[8]+=v;else if(f==3)t[7]+=v;else if(f>=4&&f<=7)t[f-1]+=v;}for(int i=1;i<9;i++)fields[i].setText(BigDecimal.valueOf(t[i],2).toPlainString());fields[9].setText("");calculate();}catch(Exception e){Toast.makeText(this,"Não foi possível importar",Toast.LENGTH_LONG).show();}}
-              boolean calculate(){try{long[] a=new long[10];for(int i=0;i<10;i++)a[i]=cents(fields[i].getText().toString());if(a[2]>a[0]+a[1])throw new IllegalArgumentException();long net=a[1]-a[2],expected=a[0]+net,diff=a[9]-expected;boolean counted=!fields[9].getText().toString().trim().isEmpty();
-                  String summary="Dinheiro líquido: "+money(net)+"\nTotal maquininha: "+money(a[3]+a[4]+a[5])+"\nPix CNPJ: "+money(a[6])+"\nTotal recebido: "+money(net+a[3]+a[4]+a[5]+a[6]+a[7]+a[8])+"\nDinheiro a devolver (com troco inicial): "+money(expected)+"\n"+(!counted?"Informe dinheiro contado para conferir":diff==0?"CAIXA CORRETO":diff<0?"FALTANDO "+money(-diff):"SOBRANDO "+money(diff));
-                  result.setTextColor(counted&&diff==0?0xff4ade80:0xffffb454);result.setText(summary);report="SIMULAÇÃO — não é comprovante\n";for(int i=0;i<10;i++)report+=names[i]+": "+(i==9&&!counted?"não informado":money(a[i]))+"\n";report+=summary;return true;
+              void loadLot(){try{JSONArray a=new JSONArray(getSharedPreferences("CAIXA_LOCAL",0).getString("rows","[]"));long[] t=new long[9];for(int j=0;j<a.length();j++){JSONObject o=a.getJSONObject(j);int f=o.optInt("f");long v=o.optLong("v"),p=o.optLong("p");if(f==0){t[1]+=p;t[2]+=Math.max(0,p-v);}else if(f==1)t[3]+=v;else if(f==2)t[7]+=v;else if(f==3)t[6]+=v;else if(f==4||f==5)t[3]+=v;else if(f==6)t[4]+=v;else if(f==7)t[5]+=v;}for(int i=1;i<9;i++)fields[i].setText(BigDecimal.valueOf(t[i],2).toPlainString());fields[8].setText("");calculate();}catch(Exception e){Toast.makeText(this,"Não foi possível importar",Toast.LENGTH_LONG).show();}}
+              boolean calculate(){try{long[] a=new long[9];for(int i=0;i<9;i++)a[i]=cents(fields[i].getText().toString());if(a[2]>a[0]+a[1])throw new IllegalArgumentException();long net=a[1]-a[2],expected=a[0]+net,diff=a[9]-expected;boolean counted=!fields[8].getText().toString().trim().isEmpty();
+                  String summary="Dinheiro líquido: "+money(net)+"\nTotal maquininha: "+money(a[3]+a[4])+"\nPix CNPJ: "+money(a[5])+"\nTotal recebido: "+money(net+a[3]+a[4]+a[5]+a[6]+a[7])+"\nDinheiro a devolver (com troco inicial): "+money(expected)+"\n"+(!counted?"Informe dinheiro contado para conferir":diff==0?"CAIXA CORRETO":diff<0?"FALTANDO "+money(-diff):"SOBRANDO "+money(diff));
+                  result.setTextColor(counted&&diff==0?0xff4ade80:0xffffb454);result.setText(summary);report="SIMULAÇÃO — não é comprovante\n";for(int i=0;i<9;i++)report+=names[i]+": "+(i==8&&!counted?"não informado":money(a[i]))+"\n";report+=summary;return true;
               }catch(Exception e){result.setText("Confira os valores e o troco");return false;}}
           }
           EOF
@@ -455,7 +455,7 @@ jobs:
               TextView resumo;
               JSONArray rows=new JSONArray();
               android.content.SharedPreferences prefs;
-              String[] formas={"Dinheiro","Cartão (antigo)","Pix (antigo)","Pago no app","Crédito","Débito","Pix maquininha","Pix chave CNPJ"};
+              String[] formas={"Dinheiro","Cartão (crédito/débito)","Pix (antigo)","Pago no app","Pix maquininha","Pix chave CNPJ"};
               String report="";
               TextView label(String t){TextView v=new TextView(this);v.setText(t);v.setTextSize(17);root.addView(v);return v;}
               EditText field(String hint,boolean money){EditText e=new EditText(this);e.setHint(hint);if(money)e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);root.addView(e);return e;}
@@ -485,7 +485,7 @@ jobs:
               void add(){try{
                   String id=pedido.getText().toString().trim();if(id.isEmpty())throw new IllegalArgumentException();
                   for(int j=0;j<rows.length();j++)if(id.equals(rows.getJSONObject(j).optString("id"))) {pedido.setError("Pedido já lançado");return;}
-                  long v=cents(valor.getText().toString());int f=forma.getSelectedItemPosition();long p=f==0?cents(recebido.getText().toString()):v;
+                  long v=cents(valor.getText().toString());int pos=forma.getSelectedItemPosition();int f=new int[]{0,4,2,3,6,7}[pos];long p=f==0?cents(recebido.getText().toString()):v;
                   JSONObject o=new JSONObject();o.put("id",id);o.put("v",v);o.put("p",p);o.put("f",f);o.put("obs",obs.getText().toString());long orig=original.getText().toString().trim().isEmpty()?v:cents(original.getText().toString());if(orig<v)throw new IllegalArgumentException();o.put("original",orig);o.put("time",System.currentTimeMillis());o.put("uid",java.util.UUID.randomUUID().toString());rows.put(o);save();render();
                   pedido.setText("");original.setText("");valor.setText("");recebido.setText("");obs.setText("");
               }catch(Exception e){Toast.makeText(this,"Confira número do pedido e valores",Toast.LENGTH_LONG).show();}}
@@ -516,7 +516,7 @@ jobs:
                       Button view=new Button(this);view.setText("VER COMPROVANTES");list.addView(view);view.setOnClickListener(x->showProof(o));
                       final int idx=j;Button del=new Button(this);del.setText("Remover pedido "+o.optString("id"));list.addView(del);del.setOnClickListener(x->new AlertDialog.Builder(this).setMessage("Remover este pedido?").setNegativeButton("Cancelar",null).setPositiveButton("Remover",(d,w)->{try{JSONObject removed=rows.getJSONObject(idx);JSONObject entry=new JSONObject();entry.put("removed",removed);entry.put("time",System.currentTimeMillis());audit.put(entry);rows.remove(idx);save();render();}catch(Exception e){Toast.makeText(this,"Falha ao registrar remoção",Toast.LENGTH_LONG).show();}}).show());
                   }
-                  String summary="Dinheiro a cobrar: "+money(totals[0])+"\nDinheiro líquido recebido: "+money(cash)+"\nTroco devolvido: "+money(change)+"\nFalta receber: "+money(missing)+"\nCartão: "+money(totals[1])+"\nPix: "+money(totals[2])+"\nPago no app: "+money(totals[3])+"\nCrédito: "+money(totals[4])+"\nDébito: "+money(totals[5])+"\nPix maquininha: "+money(totals[6])+"\nPix CNPJ: "+money(totals[7])+"\nTotal maquininha: "+money(totals[4]+totals[5]+totals[6])+"\nTotal do lote: "+money(totals[0]+totals[1]+totals[2]+totals[3]+totals[4]+totals[5]+totals[6]+totals[7]);
+                  String summary="Dinheiro a cobrar: "+money(totals[0])+"\nDinheiro líquido recebido: "+money(cash)+"\nTroco devolvido: "+money(change)+"\nFalta receber: "+money(missing)+"\nCartão: "+money(totals[1])+"\nPix: "+money(totals[2])+"\nPago no app: "+money(totals[3])+"\nCartão (crédito/débito): "+money(totals[1]+totals[4]+totals[5])+"\nPix maquininha: "+money(totals[6])+"\nPix CNPJ: "+money(totals[7])+"\nTotal maquininha: "+money(totals[1]+totals[4]+totals[5]+totals[6])+"\nTotal do lote: "+money(totals[0]+totals[1]+totals[2]+totals[3]+totals[4]+totals[5]+totals[6]+totals[7]);
                   resumo.setText(summary);report=b.append(summary).toString();
               }
           }
