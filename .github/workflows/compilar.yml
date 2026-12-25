@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 23
-                  versionName '3.2'
+                  versionCode 24
+                  versionName '3.3'
               }
           }
           EOF
@@ -78,12 +78,13 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
               <queries><package android:name="com.maisentregas.entregador.v2.yesentregaseservicos"/></queries>
               <application
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 3.2">
+                  android:label="YES-AUTO 3.3">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -95,6 +96,7 @@ jobs:
                   <activity android:name=".SimCaixaActivity" android:exported="false"/>
                   <activity android:name=".CaixaActivity" android:exported="false"/>
                   <activity android:name=".BackupActivity" android:exported="false"/>
+                  <activity android:name=".DiagnosticsActivity" android:exported="false"/>
                   <activity android:name=".ProfileActivity" android:exported="false"/>
                   <service
                       android:name=".NotificationMonitorService"
@@ -149,7 +151,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 3.2 | compilação 23 | diagnóstico ativo");
+                  build.setText("Versão 3.3 | compilação 24 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -168,6 +170,7 @@ jobs:
                   card(home,"Rotas • em desenvolvimento"); Button hist=new Button(this);hist.setText("HISTÓRICO DE LOTES");home.addView(hist);hist.setOnClickListener(v->startActivity(new Intent(this,CaixaActivity.class).putExtra("history",true)));
                   card(cashPage,"Caixa inteligente • controle e conferência");
                   card(settingsPage,"Configurações de monitoramento");
+                  Button diag=new Button(this);diag.setText("DIAGNÓSTICO DE NOTIFICAÇÕES");settingsPage.addView(diag);diag.setOnClickListener(v->startActivity(new Intent(this,DiagnosticsActivity.class)));
                   Button profile=new Button(this);profile.setText("PERFIL DE DESEMPENHO REALME");settingsPage.addView(profile);profile.setOnClickListener(v->startActivity(new Intent(this,ProfileActivity.class)));
                   Button backup=new Button(this);backup.setText("BACKUP E RESTAURAÇÃO");settingsPage.addView(backup);backup.setOnClickListener(v->startActivity(new Intent(this,BackupActivity.class)));
 
@@ -322,6 +325,21 @@ jobs:
                   boolean ok = enabled != null && enabled.contains(getPackageName());
                   status.setText((ok ? "Status: acesso às notificações ATIVADO" : "Status: falta ativar o acesso às notificações") + "\nAlertas: " + (((android.app.NotificationManager)getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled() ? "permitidos" : "bloqueados"));
               }
+          }
+          EOF
+
+          cat > app/src/main/java/br/prototipo/simauto/DiagnosticsActivity.java <<'EOF'
+          package br.prototipo.simauto;
+          import android.app.*;
+          import android.os.*;
+          import android.content.*;
+          import android.net.*;
+          import android.widget.*;
+          public class DiagnosticsActivity extends Activity {
+              TextView status;
+              @Override public void onCreate(Bundle b){super.onCreate(b);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(28,48,28,32);status=new TextView(this);l.addView(status);Button refresh=new Button(this);refresh.setText("ATUALIZAR");l.addView(refresh);refresh.setOnClickListener(v->read());Button settings=new Button(this);settings.setText("ACESSO A NOTIFICAÇÕES");l.addView(settings);settings.setOnClickListener(v->startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));setContentView(l);}
+              @Override protected void onResume(){super.onResume();read();}
+              void read(){SharedPreferences p=getSharedPreferences("DIAG_LOCAL",0);ConnectivityManager cm=getSystemService(ConnectivityManager.class);NetworkCapabilities c=cm.getNetworkCapabilities(cm.getActiveNetwork());String net=c==null?"Indisponível":(c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)?"VPN":c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)?"Wi-Fi":c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)?"Móvel":"Outra");ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(m);status.setText("DIAGNÓSTICO LOCAL\nLeitor conectado: "+NotificationMonitorService.connected+"\nRede: "+net+"\nRAM disponível (MiB): "+m.availMem/1048576+"\nAlertas permitidos: "+getSystemService(NotificationManager.class).areNotificationsEnabled()+"\nÚltima notificação: "+(p.contains("seen")?new java.util.Date(p.getLong("seen",0)).toString():"Sem amostra")+"\nIdade ao receber (ms): "+(p.contains("age")?Long.toString(p.getLong("age",0)):"Sem amostra")+"\nÚltimo processamento elegível (ms): "+(p.contains("processing")?Long.toString(p.getLong("processing",0)):"Sem amostra")+"\nNão mede latência do servidor nem confirma reprodução do som.");}
           }
           EOF
 
@@ -546,7 +564,7 @@ jobs:
           import java.util.regex.Pattern;
 
           public class NotificationMonitorService extends NotificationListenerService {
-              private static final String CHANNEL = "yes_auto_alertas";
+              private static final String CHANNEL = "yes_auto_alertas_v2";
               private static final Pattern MONEY = Pattern.compile("R\\$\\s*([0-9]+(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+\\.[0-9]{2}|[0-9]+)",Pattern.CASE_INSENSITIVE);
 
               static volatile boolean connected = false;
@@ -559,6 +577,9 @@ jobs:
                   if (sbn == null || !"com.maisentregas.entregador.v2.yesentregaseservicos".equals(sbn.getPackageName())) return;
                   android.content.SharedPreferences p = getSharedPreferences("YES_AUTO",0);
                   p.edit().putInt("count",p.getInt("count",0)+1).putString("lastSource",now()+" Yes Entregas").apply();
+                  long callbackStart=android.os.SystemClock.elapsedRealtime();
+                  long age=System.currentTimeMillis()-sbn.getPostTime();
+                  getSharedPreferences("DIAG_LOCAL",0).edit().putLong("age",age).putLong("seen",System.currentTimeMillis()).apply();
                   Notification n = sbn.getNotification();
                   if (n == null || n.extras == null) { logYes("Notificação sem conteúdo"); return; }
                   Bundle e = n.extras;
@@ -586,6 +607,7 @@ jobs:
 
                   if ("sim".equals(p.getString("mode","manual"))) { logYes("SIMULAÇÃO: oferta elegível de R$ "+amount+"; nenhum aceite realizado"); simulationAlert(amount,""); return; }
                   showAlert("", "", amount);
+                  getSharedPreferences("DIAG_LOCAL",0).edit().putLong("processing",android.os.SystemClock.elapsedRealtime()-callbackStart).apply();
               }
 
 
@@ -606,6 +628,7 @@ jobs:
                   if (nm == null) return;
                   if (Build.VERSION.SDK_INT >= 26) {
                       NotificationChannel ch = new NotificationChannel(CHANNEL,"Alertas YES-AUTO",NotificationManager.IMPORTANCE_HIGH);
+                      ch.setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI,new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build());
                       nm.createNotificationChannel(ch);
                   }
                   String msg = String.format(java.util.Locale.US,"Pedido com valor identificado: R$ %.2f",amount);
@@ -732,12 +755,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='3.2'" apk-info.txt
-          cp "$APK" YES-AUTO-v3.2.apk
+          grep -F "versionName='3.3'" apk-info.txt
+          cp "$APK" YES-AUTO-v3.3.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v3.2
-          path: YES-AUTO-v3.2.apk
+          name: YES-AUTO-v3.3
+          path: YES-AUTO-v3.3.apk
           if-no-files-found: error
