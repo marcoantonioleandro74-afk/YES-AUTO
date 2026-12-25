@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 24
-                  versionName '3.3'
+                  versionCode 25
+                  versionName '3.4'
               }
           }
           EOF
@@ -78,13 +78,14 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
               <queries><package android:name="com.maisentregas.entregador.v2.yesentregaseservicos"/></queries>
               <application
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 3.3">
+                  android:label="YES-AUTO 3.4">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -151,7 +152,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 3.3 | compilação 24 | diagnóstico ativo");
+                  build.setText("Versão 3.4 | compilação 25 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -171,6 +172,7 @@ jobs:
                   card(cashPage,"Caixa inteligente • controle e conferência");
                   card(settingsPage,"Configurações de monitoramento");
                   Button diag=new Button(this);diag.setText("DIAGNÓSTICO DE NOTIFICAÇÕES");settingsPage.addView(diag);diag.setOnClickListener(v->startActivity(new Intent(this,DiagnosticsActivity.class)));
+                  Button thermal=new Button(this);thermal.setText("CONTROLE TÉRMICO");settingsPage.addView(thermal);thermal.setOnClickListener(v->ThermalControl.dialog(this));
                   Button profile=new Button(this);profile.setText("PERFIL DE DESEMPENHO REALME");settingsPage.addView(profile);profile.setOnClickListener(v->startActivity(new Intent(this,ProfileActivity.class)));
                   Button backup=new Button(this);backup.setText("BACKUP E RESTAURAÇÃO");settingsPage.addView(backup);backup.setOnClickListener(v->startActivity(new Intent(this,BackupActivity.class)));
 
@@ -550,6 +552,80 @@ jobs:
           }
           EOF
 
+          cat > app/src/main/java/br/prototipo/simauto/ThermalControl.java <<'EOF'
+          package br.prototipo.simauto;
+          import android.content.*;
+          import android.os.*;
+          import android.provider.Settings;
+          import android.app.*;
+          import android.widget.*;
+          
+          public class ThermalControl {
+              final Context c;
+              final android.content.SharedPreferences p;
+              final Handler h=new Handler(Looper.getMainLooper());
+              long coolSince=0;
+              final Runnable tick=new Runnable(){public void run(){try{sample();}catch(Exception e){p.edit().putString("status","Erro: "+e.getClass().getSimpleName()).apply();}finally{h.postDelayed(this,15000);}}};
+              ThermalControl(Context context){c=context.getApplicationContext();p=c.getSharedPreferences("THERMAL_LOCAL",0);}
+              void start(){h.removeCallbacks(tick);h.post(tick);}
+              void stop(){h.removeCallbacks(tick);restore();}
+              void restore(){
+                  if(!p.contains("original"))return;
+                  if(!Settings.System.canWrite(c))return;
+                  try{
+                      int current=Settings.System.getInt(c.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,-1);
+                      int mode=Settings.System.getInt(c.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS_MODE,-1);
+                      if(current==p.getInt("applied",-2)&&mode==0){
+                          if(!Settings.System.putInt(c.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,p.getInt("original",128)))return;
+                      }
+                      p.edit().remove("original").remove("applied").putString("action","Brilho restaurado ou ajuste manual preservado").apply();
+                  }catch(Exception ignored){}
+              }
+              void sample(){
+                  if(!p.getBoolean("enabled",false)){restore();coolSince=0;return;}
+                  Intent b=c.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                  int raw=b==null?-1:b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,-1);
+                  PowerManager pm=c.getSystemService(PowerManager.class);
+                  int thermal=Build.VERSION.SDK_INT>=29?pm.getCurrentThermalStatus():-1;
+                  boolean hot=raw>=400||thermal>=2, severe=raw>=450||thermal>=3;
+                  String status=(raw<0?"Bateria indisponível":(raw/10f)+" °C")+" | estado térmico "+thermal;
+                  p.edit().putString("status",status).apply();
+                  if(hot){
+                      coolSince=0;
+                      if(Settings.System.canWrite(c)&&Settings.System.getInt(c.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS_MODE,-1)==0){
+                          int current=Settings.System.getInt(c.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,-1);
+                          int target=severe?90:140;
+                          if(current>target&&(!p.contains("original")||current==p.getInt("applied",-2))){
+                              if(!p.contains("original"))p.edit().putInt("original",current).commit();
+                              p.edit().putInt("applied",target).commit();
+                              if(Settings.System.putInt(c.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,target))
+                                  p.edit().putString("action","Brilho reduzido automaticamente").apply();
+                          }
+                      }
+                      if(severe&&!p.getBoolean("warned",false)){
+                          NotificationManager nm=c.getSystemService(NotificationManager.class);
+                          nm.createNotificationChannel(new NotificationChannel("thermal_guard","Proteção térmica",NotificationManager.IMPORTANCE_HIGH));
+                          nm.notify(804,new Notification.Builder(c,"thermal_guard").setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("YES-AUTO: temperatura elevada").setContentText("Retire do sol, reduza o modo GT e interrompa a carga se necessário.").setAutoCancel(true).build());
+                          p.edit().putBoolean("warned",true).apply();
+                      }
+                  }else if(raw>=0&&raw<=380&&(thermal<0||thermal<=1)){
+                      if(coolSince==0)coolSince=SystemClock.elapsedRealtime();
+                      if(SystemClock.elapsedRealtime()-coolSince>=300000){restore();p.edit().putBoolean("warned",false).apply();}
+                  }else coolSince=0;
+              }
+              static void dialog(Activity a){
+                  android.content.SharedPreferences p=a.getSharedPreferences("THERMAL_LOCAL",0);
+                  LinearLayout l=new LinearLayout(a);l.setOrientation(1);l.setPadding(24,16,24,16);
+                  Switch sw=new Switch(a);sw.setText("Controle térmico automático");sw.setChecked(p.getBoolean("enabled",false));l.addView(sw);
+                  sw.setOnCheckedChangeListener((v,on)->p.edit().putBoolean("enabled",on).apply());
+                  TextView t=new TextView(a);t.setText(p.getString("status","Aguardando monitor de notificações")+"\\n"+p.getString("action","Sem alterações")+"\\nReduz brilho manual em calor; restaura após 5 min de resfriamento. GT e Hertz permanecem manuais. Mantenha acesso às notificações ativo.");l.addView(t);
+                  Button grant=new Button(a);grant.setText("PERMITIR AJUSTE DE BRILHO");l.addView(grant);
+                  grant.setOnClickListener(v->a.startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,android.net.Uri.parse("package:"+a.getPackageName()))));
+                  new AlertDialog.Builder(a).setTitle("Controle térmico").setView(l).setPositiveButton("Fechar",null).show();
+              }
+          }
+          EOF
+
           cat > app/src/main/java/br/prototipo/simauto/NotificationMonitorService.java <<'EOF'
           package br.prototipo.simauto;
 
@@ -568,8 +644,10 @@ jobs:
               private static final Pattern MONEY = Pattern.compile("R\\$\\s*([0-9]+(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+\\.[0-9]{2}|[0-9]+)",Pattern.CASE_INSENSITIVE);
 
               static volatile boolean connected = false;
-              @Override public void onListenerConnected() { super.onListenerConnected(); connected = true; }
-              @Override public void onListenerDisconnected() { connected = false; super.onListenerDisconnected(); requestRebind(new android.content.ComponentName(this,NotificationMonitorService.class)); }
+              private ThermalControl thermal;
+              @Override public void onListenerConnected() { super.onListenerConnected(); connected = true; if(thermal==null)thermal=new ThermalControl(this);thermal.start(); }
+              @Override public void onDestroy(){if(thermal!=null)thermal.stop();super.onDestroy();}
+              @Override public void onListenerDisconnected() { if(thermal!=null)thermal.stop(); connected = false; super.onListenerDisconnected(); requestRebind(new android.content.ComponentName(this,NotificationMonitorService.class)); }
               private String now() { return new java.text.SimpleDateFormat("dd/MM HH:mm:ss",java.util.Locale.getDefault()).format(new java.util.Date()); }
               private void logYes(String msg) { getSharedPreferences("YES_AUTO",0).edit().putString("lastYes",now()+" "+msg).apply(); }
               @Override public void onNotificationPosted(StatusBarNotification sbn) {
@@ -755,12 +833,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='3.3'" apk-info.txt
-          cp "$APK" YES-AUTO-v3.3.apk
+          grep -F "versionName='3.4'" apk-info.txt
+          cp "$APK" YES-AUTO-v3.4.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v3.3
-          path: YES-AUTO-v3.3.apk
+          name: YES-AUTO-v3.4
+          path: YES-AUTO-v3.4.apk
           if-no-files-found: error
