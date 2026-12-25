@@ -62,10 +62,11 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 31
-                  versionName '4.0'
+                  versionCode 32
+                  versionName '4.1'
               }
           }
+          dependencies { implementation 'com.google.mlkit:text-recognition:16.0.1' }
           EOF
 
           mkdir -p app/src/main/res/drawable
@@ -85,7 +86,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 4.0">
+                  android:label="YES-AUTO 4.1">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -152,7 +153,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 4.0 | compilação 31 | diagnóstico ativo");
+                  build.setText("Versão 4.1 | compilação 32 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -528,8 +529,34 @@ jobs:
                       java.io.File dir=new java.io.File(getFilesDir(),"proof");if(!dir.exists()&&!dir.mkdirs())throw new Exception();
                       String name=java.util.UUID.randomUUID().toString();file=new java.io.File(dir,name);
                       try(java.io.InputStream in=getContentResolver().openInputStream(data.getData());java.io.FileOutputStream out=new java.io.FileOutputStream(file)){byte[] buf=new byte[8192];int n;long total=0;while((n=in.read(buf))!=-1){total+=n;if(total>20*1024*1024)throw new Exception();out.write(buf,0,n);}}
-                      JSONArray proofs=target.optJSONArray("proof");if(proofs==null)proofs=new JSONArray();JSONObject p=new JSONObject();p.put("file",name);p.put("time",System.currentTimeMillis());proofs.put(p);target.put("proof",proofs);save();render();Toast.makeText(this,"Comprovante salvo",Toast.LENGTH_SHORT).show();
+                      JSONArray proofs=target.optJSONArray("proof");if(proofs==null)proofs=new JSONArray();JSONObject p=new JSONObject();p.put("file",name);p.put("time",System.currentTimeMillis());proofs.put(p);target.put("proof",proofs);save();render();Toast.makeText(this,"Comprovante salvo",Toast.LENGTH_SHORT).show();if(target.optInt("f")!=0&&target.optInt("f")!=3)auditReceipt(target,p,file);
                   }catch(Exception e){if(file!=null)file.delete();Toast.makeText(this,"Falha ao salvar imagem (limite 20 MB)",Toast.LENGTH_LONG).show();}}
+              void auditReceipt(JSONObject order,JSONObject proof,java.io.File file){
+                  try{
+                      android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(file.getPath(),opt);opt.inSampleSize=1;while(Math.max(opt.outWidth,opt.outHeight)/opt.inSampleSize>2400)opt.inSampleSize*=2;opt.inJustDecodeBounds=false;
+                      android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeFile(file.getPath(),opt);if(bitmap==null)throw new Exception();
+                      com.google.mlkit.vision.text.TextRecognizer reader=com.google.mlkit.vision.text.TextRecognition.getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
+                      reader.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap,0)).addOnSuccessListener(result->{
+                          if(isFinishing()||isDestroyed())return;
+                          String raw=result.getText();
+                          java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?i)R\\$\\s*([0-9]+(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+[,.][0-9]{2})").matcher(raw);
+                          java.util.LinkedHashSet<Long> candidates=new java.util.LinkedHashSet<>();while(m.find())try{candidates.add(cents(m.group(1)));}catch(Exception ignored){}
+                          EditText field=new EditText(this);field.setInputType(8194);field.setHint("Confirme o valor efetivamente pago");
+                          if(candidates.size()==1)field.setText(BigDecimal.valueOf(candidates.iterator().next(),2).toPlainString());
+                          String lower=raw.toLowerCase(Locale.ROOT);
+                          String caution=lower.contains("recusad")||lower.contains("cancelad")||lower.contains("negad")||lower.contains("estorno")?"\nATENÇÃO: possível transação recusada, cancelada ou estornada.":"";
+                          LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,12,24,12);
+                          TextView t=new TextView(this);t.setText("Pedido "+order.optString("id")+"\nValor esperado: "+money(order.optLong("v"))+"\nValores OCR: "+candidates.size()+" candidato(s). Confira a foto e a aprovação da transação."+caution);panel.addView(t);panel.addView(field);
+                          new AlertDialog.Builder(this).setTitle("Auditoria de comprovante").setView(panel).setNegativeButton("Pendente",null).setPositiveButton("Conferir",(d,w)->{
+                              try{long actual=cents(field.getText().toString()),expected=order.optLong("v"),diff=actual-expected;
+                                  boolean current=false;for(int j=0;j<rows.length();j++)if(rows.optJSONObject(j)==order)current=true;if(!current)throw new Exception();
+                                  proof.put("checkedAmount",actual);proof.put("expectedAmount",expected);proof.put("difference",diff);proof.put("checkedTime",System.currentTimeMillis());save();render();
+                                  new AlertDialog.Builder(this).setTitle(diff==0?"Valor confere":diff<0?"Recebimento a menos":"Recebimento a mais").setMessage("Esperado: "+money(expected)+"\nComprovante confirmado: "+money(actual)+"\nDiferença: "+money(diff)+"\nNão altera o lançamento financeiro automaticamente.").setPositiveButton("OK",null).show();
+                              }catch(Exception ex){Toast.makeText(this,"Valor inválido ou pedido indisponível",Toast.LENGTH_LONG).show();}
+                          }).show();
+                      }).addOnFailureListener(e->Toast.makeText(this,"OCR indisponível; confira manualmente",Toast.LENGTH_LONG).show()).addOnCompleteListener(task->{reader.close();bitmap.recycle();});
+                  }catch(Exception e){Toast.makeText(this,"Não foi possível analisar a imagem",Toast.LENGTH_LONG).show();}
+              }
               void showProof(JSONObject o){JSONArray a=o.optJSONArray("proof");if(a==null||a.length()==0){new AlertDialog.Builder(this).setMessage("Nenhum comprovante").setPositiveButton("OK",null).show();return;}String[] names=new String[a.length()];for(int i=0;i<a.length();i++)names[i]="Imagem "+(i+1)+" • "+date(a.optJSONObject(i).optLong("time"));new AlertDialog.Builder(this).setTitle("Comprovantes").setItems(names,(d,i)->{try{java.io.File f=new java.io.File(new java.io.File(getFilesDir(),"proof"),a.getJSONObject(i).getString("file"));android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(f.getPath(),opt);opt.inSampleSize=1;while(Math.max(opt.outWidth,opt.outHeight)/opt.inSampleSize>1800)opt.inSampleSize*=2;opt.inJustDecodeBounds=false;ImageView img=new ImageView(this);img.setAdjustViewBounds(true);img.setImageBitmap(android.graphics.BitmapFactory.decodeFile(f.getPath(),opt));new AlertDialog.Builder(this).setView(img).setPositiveButton("Fechar",null).show();}catch(Exception e){Toast.makeText(this,"Imagem indisponível",Toast.LENGTH_LONG).show();}}).show();}
               String date(long t){return new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(new java.util.Date(t));}
               void archive(){try{if(rows.length()==0&&audit.length()==0)return;render();JSONObject lot=new JSONObject();lot.put("name",lote.getText().toString());lot.put("time",System.currentTimeMillis());lot.put("rows",rows);lot.put("audit",audit);lot.put("report",report);JSONArray h=new JSONArray(prefs.getString("history","[]"));h.put(lot);if(!prefs.edit().putString("history",h.toString()).putString("rows","[]").putString("audit","[]").putString("lote","").commit())throw new Exception();rows=new JSONArray();audit=new JSONArray();lote.setText("");render();}catch(Exception e){Toast.makeText(this,"Não foi possível arquivar",Toast.LENGTH_LONG).show();}}
@@ -542,6 +569,7 @@ jobs:
                       String line=o.optString("id")+" | "+new String[]{"Dinheiro","Cartão antigo","Pix antigo","Pago no app","Cartão","Cartão","Pix maquininha","Pix CNPJ"}[f]+" | "+money(v);
                       if(f==0){cash+=Math.min(v,p);change+=Math.max(0,p-v);missing+=Math.max(0,v-p);line+=" | recebido "+money(p)+" | troco "+money(Math.max(0,p-v))+" | falta "+money(Math.max(0,v-p));}
                       line+=" | original "+money(o.optLong("original",v))+" | desconto "+money(o.optLong("original",v)-v);
+                      JSONArray checked=o.optJSONArray("proof");if(checked!=null)for(int k=0;k<checked.length();k++){JSONObject pr=checked.optJSONObject(k);if(pr!=null&&pr.has("checkedAmount"))line+=" | comprovante conferido "+money(pr.optLong("checkedAmount"))+" | diferença "+money(pr.optLong("difference"));}
                       b.append(line).append('\n').append(o.optString("obs")).append('\n');TextView t=new TextView(this);t.setText(line+"\n"+o.optString("obs"));list.addView(t);
                       if(!o.has("uid"))try{o.put("uid",java.util.UUID.randomUUID().toString());}catch(Exception ignored){}
                       Button photo=new Button(this);photo.setText("ANEXAR FOTO / PRINT");list.addView(photo);photo.setOnClickListener(x->{attachmentOrder=o.optString("uid");Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.setType("image/*");pick.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(pick,401);});
@@ -964,12 +992,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='4.0'" apk-info.txt
-          cp "$APK" YES-AUTO-v4.0.apk
+          grep -F "versionName='4.1'" apk-info.txt
+          cp "$APK" YES-AUTO-v4.1.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v4.0
-          path: YES-AUTO-v4.0.apk
+          name: YES-AUTO-v4.1
+          path: YES-AUTO-v4.1.apk
           if-no-files-found: error
