@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 25
-                  versionName '3.4'
+                  versionCode 26
+                  versionName '3.5'
               }
           }
           EOF
@@ -85,7 +85,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 3.4">
+                  android:label="YES-AUTO 3.5">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -152,7 +152,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 3.4 | compilação 25 | diagnóstico ativo");
+                  build.setText("Versão 3.5 | compilação 26 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -172,6 +172,7 @@ jobs:
                   card(cashPage,"Caixa inteligente • controle e conferência");
                   card(settingsPage,"Configurações de monitoramento");
                   Button diag=new Button(this);diag.setText("DIAGNÓSTICO DE NOTIFICAÇÕES");settingsPage.addView(diag);diag.setOnClickListener(v->startActivity(new Intent(this,DiagnosticsActivity.class)));
+                  Button adaptive=new Button(this);adaptive.setText("GT ADAPTATIVO — LOTE");settingsPage.addView(adaptive);adaptive.setOnClickListener(v->ThermalControl.adaptiveDialog(this));
                   Button thermal=new Button(this);thermal.setText("CONTROLE TÉRMICO");settingsPage.addView(thermal);thermal.setOnClickListener(v->ThermalControl.dialog(this));
                   Button profile=new Button(this);profile.setText("PERFIL DE DESEMPENHO REALME");settingsPage.addView(profile);profile.setOnClickListener(v->startActivity(new Intent(this,ProfileActivity.class)));
                   Button backup=new Button(this);backup.setText("BACKUP E RESTAURAÇÃO");settingsPage.addView(backup);backup.setOnClickListener(v->startActivity(new Intent(this,BackupActivity.class)));
@@ -564,7 +565,7 @@ jobs:
               final Context c;
               final android.content.SharedPreferences p;
               final Handler h=new Handler(Looper.getMainLooper());
-              long coolSince=0;
+              long coolSince=0, gtCoolSince=0;
               final Runnable tick=new Runnable(){public void run(){try{sample();}catch(Exception e){p.edit().putString("status","Erro: "+e.getClass().getSimpleName()).apply();}finally{h.postDelayed(this,15000);}}};
               ThermalControl(Context context){c=context.getApplicationContext();p=c.getSharedPreferences("THERMAL_LOCAL",0);}
               void start(){h.removeCallbacks(tick);h.post(tick);}
@@ -582,7 +583,7 @@ jobs:
                   }catch(Exception ignored){}
               }
               void sample(){
-                  if(!p.getBoolean("enabled",false)){restore();coolSince=0;return;}
+                  if(!p.getBoolean("enabled",false)&&!p.getBoolean("adaptive",false)){restore();coolSince=0;gtCoolSince=0;return;}
                   Intent b=c.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                   int raw=b==null?-1:b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,-1);
                   PowerManager pm=c.getSystemService(PowerManager.class);
@@ -590,6 +591,8 @@ jobs:
                   boolean hot=raw>=400||thermal>=2, severe=raw>=450||thermal>=3;
                   String status=(raw<0?"Bateria indisponível":(raw/10f)+" °C")+" | estado térmico "+thermal;
                   p.edit().putString("status",status).apply();
+                  adaptiveSample(raw,thermal);
+                  if(!p.getBoolean("enabled",false)){restore();coolSince=0;return;}
                   if(hot){
                       coolSince=0;
                       if(Settings.System.canWrite(c)&&Settings.System.getInt(c.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS_MODE,-1)==0){
@@ -612,6 +615,36 @@ jobs:
                       if(coolSince==0)coolSince=SystemClock.elapsedRealtime();
                       if(SystemClock.elapsedRealtime()-coolSince>=300000){restore();p.edit().putBoolean("warned",false).apply();}
                   }else coolSince=0;
+              }
+              void adaptiveSample(int raw,int thermal){
+                  if(!p.getBoolean("adaptive",false)){gtCoolSince=0;return;}
+                  boolean delivery=p.getBoolean("delivery",false);
+                  boolean cool=raw>=0&&raw<=380&&thermal>=0&&thermal<=1;
+                  if(delivery||!cool)gtCoolSince=0;
+                  else if(gtCoolSince==0)gtCoolSince=SystemClock.elapsedRealtime();
+                  boolean gt=!delivery&&cool&&SystemClock.elapsedRealtime()-gtCoolSince>=120000;
+                  String desired=gt?"GT permitido":"Equilibrado recomendado";
+                  String previous=p.getString("gtAdvice","");
+                  p.edit().putString("gtAdvice",desired).apply();
+                  if(!desired.equals(previous)){
+                      NotificationManager nm=c.getSystemService(NotificationManager.class);
+                      nm.createNotificationChannel(new NotificationChannel("gt_adaptive","GT adaptativo",NotificationManager.IMPORTANCE_HIGH));
+                      nm.notify(805,new Notification.Builder(c,"gt_adaptive").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(desired).setContentText(delivery?"Lote em andamento: selecione Equilibrado no assistente.":gt?"Resfriado: GT opcional no assistente.":"Aguarde resfriamento; mantenha Equilibrado.").setAutoCancel(true).build());
+                  }
+              }
+              static void adaptiveDialog(Activity a){
+                  android.content.SharedPreferences p=a.getSharedPreferences("THERMAL_LOCAL",0);
+                  LinearLayout l=new LinearLayout(a);l.setOrientation(1);l.setPadding(24,16,24,16);
+                  Switch sw=new Switch(a);sw.setText("Orientação adaptativa GT");sw.setChecked(p.getBoolean("adaptive",false));l.addView(sw);
+                  TextView t=new TextView(a);l.addView(t);
+                  Runnable refresh=()->t.setText((p.getBoolean("delivery",false)?"Lote em andamento":"Aguardando pedidos")+" | "+p.getString("gtAdvice","Aguardando leitura")+"\nConfirme o início e fim do lote manualmente. O modo Realme deve ser alterado no assistente; este recurso não controla GT diretamente.");
+                  refresh.run();
+                  sw.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("adaptive",on).remove("gtAdvice").apply();if(!on)a.getSystemService(NotificationManager.class).cancel(805);refresh.run();});
+                  Button start=new Button(a);start.setText("PEDIDO ACEITO / INICIAR LOTE");l.addView(start);
+                  start.setOnClickListener(v->{p.edit().putBoolean("delivery",true).remove("gtAdvice").apply();refresh.run();Toast.makeText(a,"Selecione Equilibrado no assistente",Toast.LENGTH_LONG).show();});
+                  Button end=new Button(a);end.setText("ÚLTIMA ENTREGA FINALIZADA");l.addView(end);
+                  end.setOnClickListener(v->{p.edit().putBoolean("delivery",false).remove("gtAdvice").apply();refresh.run();Toast.makeText(a,"Aguarde avaliação térmica",Toast.LENGTH_LONG).show();});
+                  new AlertDialog.Builder(a).setTitle("GT adaptativo").setView(l).setPositiveButton("Fechar",null).show();
               }
               static void dialog(Activity a){
                   android.content.SharedPreferences p=a.getSharedPreferences("THERMAL_LOCAL",0);
@@ -833,12 +866,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='3.4'" apk-info.txt
-          cp "$APK" YES-AUTO-v3.4.apk
+          grep -F "versionName='3.5'" apk-info.txt
+          cp "$APK" YES-AUTO-v3.5.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v3.4
-          path: YES-AUTO-v3.4.apk
+          name: YES-AUTO-v3.5
+          path: YES-AUTO-v3.5.apk
           if-no-files-found: error
