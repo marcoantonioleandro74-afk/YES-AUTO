@@ -53,6 +53,8 @@ jobs:
           }
           EOF
 
+          printf 'android.useAndroidX=true\n' > gradle.properties
+
           cat > app/build.gradle <<'EOF'
           plugins { id 'com.android.application' }
           android {
@@ -62,8 +64,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 33
-                  versionName '4.2'
+                  versionCode 34
+                  versionName '4.3'
               }
           }
           dependencies { implementation 'com.google.mlkit:text-recognition:16.0.1' }
@@ -86,7 +88,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 4.2">
+                  android:label="YES-AUTO 4.3">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -153,7 +155,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 4.2 | compilação 33 | diagnóstico ativo");
+                  build.setText("Versão 4.3 | compilação 34 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -549,7 +551,7 @@ jobs:
                           LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,12,24,12);
                           TextView t=new TextView(this);t.setText("Pedido "+order.optString("id")+"\nValor esperado: "+money(order.optLong("v"))+"\nValores OCR: "+candidates.size()+" candidato(s). Confira a foto e a aprovação da transação."+caution);panel.addView(t);panel.addView(field);
                           new AlertDialog.Builder(this).setTitle("Auditoria de comprovante").setView(panel).setNegativeButton("Pendente",null).setPositiveButton("Conferir",(d,w)->{
-                              try{long actual=cents(field.getText().toString()),expected=order.optLong("v"),diff=actual-expected;
+                              try{if(field.getText().toString().trim().isEmpty())throw new IllegalArgumentException();long actual=cents(field.getText().toString()),expected=order.optLong("v"),diff=actual-expected;
                                   boolean current=false;for(int j=0;j<rows.length();j++)if(rows.optJSONObject(j)==order)current=true;if(!current)throw new Exception();
                                   proof.put("checkedAmount",actual);proof.put("expectedAmount",expected);proof.put("difference",diff);proof.put("checkedTime",System.currentTimeMillis());if(diff!=0){order.put("occState",0);order.put("occStatus","Aguardando orientação");}save();render();
                                   new AlertDialog.Builder(this).setTitle(diff==0?"Valor confere":diff<0?"Recebimento a menos":"Recebimento a mais").setMessage("Esperado: "+money(expected)+"\nComprovante confirmado: "+money(actual)+"\nDiferença: "+money(diff)+"\nNão altera o lançamento financeiro automaticamente.").setPositiveButton("OK",null).show();
@@ -1011,12 +1013,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='4.2'" apk-info.txt
-          cp "$APK" YES-AUTO-v4.2.apk
+          grep -F "versionName='4.3'" apk-info.txt
+          cp "$APK" YES-AUTO-v4.3.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v4.2
-          path: YES-AUTO-v4.2.apk
+          name: YES-AUTO-v4.3
+          path: YES-AUTO-v4.3.apk
           if-no-files-found: error
