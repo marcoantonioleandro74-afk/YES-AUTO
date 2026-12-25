@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 30
-                  versionName '3.9'
+                  versionCode 31
+                  versionName '4.0'
               }
           }
           EOF
@@ -85,7 +85,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 3.9">
+                  android:label="YES-AUTO 4.0">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -152,7 +152,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 3.9 | compilação 30 | diagnóstico ativo");
+                  build.setText("Versão 4.0 | compilação 31 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -498,7 +498,18 @@ jobs:
                       String advice=returned?"Possível retorno: registre o motivo e não contabilize como recebido.":count>1?"Pagamento misto: confira cada parcela; lançamento misto ainda não disponível.":pix&&cnpj==machine?"Pix sem destino inequívoco: confirme CNPJ ou maquininha.":count==0?"Forma de pagamento não identificada.":cash?"Dinheiro: confirme valor recebido e troco.":card?"Cartão: confirme valor.":cnpj?"Pix CNPJ: confirme valor.":"Pix maquininha: confirme valor.";
                       java.util.regex.Matcher m=java.util.regex.Pattern.compile("R\\$\\s*([0-9]+(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+(?:[,.][0-9]{1,2})?)",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(msg);
                       StringBuilder amounts=new StringBuilder();while(m.find())amounts.append("R$ ").append(m.group(1)).append("  ");
-                      new AlertDialog.Builder(this).setTitle("Sugestão — não lançada").setMessage(advice+"\nValores encontrados: "+amounts+"\n"+msg).setNegativeButton("Descartar",null).setPositiveButton("Copiar para observações",(x,y)->{obs.setText(msg);if(!returned&&count==1){if(cash)forma.setSelection(0);else if(card)forma.setSelection(1);else if(cnpj!=machine)forma.setSelection(cnpj?5:4);}}).show();
+                      boolean discount=n.contains("desconto")||n.contains("abatimento");
+                      boolean seller=n.contains("vendedor")||n.contains("vendedora");
+                      boolean whatsapp=n.contains("whatsapp")||n.contains("whats app");
+                      String context=discount?"\nDesconto mencionado: sim\nResponsável mencionado: "+(seller?"vendedor":"não identificado")+"\nCanal mencionado: "+(whatsapp?"WhatsApp":"não identificado")+"\nAutorização não verificada; anexe comprovante.":"";
+                      java.util.regex.Matcher paid=java.util.regex.Pattern.compile("(?i)\\bpagou\\s+R\\$\\s*([0-9]+(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+(?:[,.][0-9]{1,2})?)").matcher(msg);
+                      long suggested=-1;
+                      if(discount&&!returned&&count==1&&!cash&&(!pix||cnpj!=machine)&&paid.find())try{suggested=cents(paid.group(1));}catch(Exception ignored){}
+                      long base=-1;try{base=cents(original.getText().toString());}catch(Exception ignored){}
+                      final long receivedSuggestion=suggested;
+                      final long originalSuggestion=base;
+                      if(discount)context+=suggested>=0&&base>=suggested?"\nValor original informado: "+money(base)+"\nRecebimento sugerido: "+money(suggested)+"\nDesconto calculado: "+money(base-suggested):"\nConfira valor original e recebido antes de calcular desconto.";
+                      new AlertDialog.Builder(this).setTitle("Sugestão — não lançada").setMessage(advice+"\nValores encontrados: "+amounts+context+"\n"+msg).setNegativeButton("Descartar",null).setPositiveButton("Copiar para observações",(x,y)->{obs.setText(msg+(discount?"\nDesconto mencionado; autorização não verificada. Anexar comprovante.":""));if(receivedSuggestion>=0&&originalSuggestion>=receivedSuggestion)valor.setText(BigDecimal.valueOf(receivedSuggestion,2).toPlainString());if(!returned&&count==1){if(cash)forma.setSelection(0);else if(card)forma.setSelection(1);else if(cnpj!=machine)forma.setSelection(cnpj?5:4);}}).show();
                   }).show();
               }
               void save(){prefs.edit().putString("audit",audit.toString()).putString("rows",rows.toString()).putString("lote",lote.getText().toString()).apply();}
@@ -953,12 +964,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='3.9'" apk-info.txt
-          cp "$APK" YES-AUTO-v3.9.apk
+          grep -F "versionName='4.0'" apk-info.txt
+          cp "$APK" YES-AUTO-v4.0.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v3.9
-          path: YES-AUTO-v3.9.apk
+          name: YES-AUTO-v4.0
+          path: YES-AUTO-v4.0.apk
           if-no-files-found: error
