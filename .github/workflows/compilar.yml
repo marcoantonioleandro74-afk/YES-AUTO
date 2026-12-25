@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 27
-                  versionName '3.6'
+                  versionCode 28
+                  versionName '3.7'
               }
           }
           EOF
@@ -85,7 +85,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 3.6">
+                  android:label="YES-AUTO 3.7">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -152,7 +152,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 3.6 | compilação 27 | diagnóstico ativo");
+                  build.setText("Versão 3.7 | compilação 28 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -163,7 +163,8 @@ jobs:
                   cashPage=new LinearLayout(this);cashPage.setOrientation(1);tela.addView(cashPage);
                   settingsPage=new LinearLayout(this);settingsPage.setOrientation(1);tela.addView(settingsPage);
                   homeStatus=card(home,"Monitoramento");
-                  Button vital=new Button(this);vital.setText("MODO VITAL FARMA — LIGAR / DESLIGAR");styleButton(vital,true);home.addView(vital);vital.setOnClickListener(v->ThermalControl.adaptiveDialog(this));
+                  Button vital=new Button(this);vital.setText("MODO VITAL FARMA — LIGAR / DESLIGAR");styleButton(vital,true);home.addView(vital);vital.setOnClickListener(v->{ThermalControl.toggleVital(this);vital.setText(ThermalControl.vitalLabel(this));});vital.setText(ThermalControl.vitalLabel(this));
+                  Button vitalLot=new Button(this);vitalLot.setText("LOTE VITAL — ACEITE / FINALIZAÇÃO");home.addView(vitalLot);vitalLot.setOnClickListener(v->ThermalControl.adaptiveDialog(this));
                   Button privacy=new Button(this);privacy.setText("GERENCIAR LEITURA DE TELA");home.addView(privacy);privacy.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
                   TextView notice=new TextView(this);notice.setText("A leitura é exclusiva da Yes. Bancos podem exigir que o serviço esteja desligado. Siga as orientações do banco.");home.addView(notice);
                   homeCash=card(home,"Caixa do lote atual");
@@ -624,7 +625,8 @@ jobs:
                   boolean cool=raw>=0&&raw<=380&&thermal>=0&&thermal<=1;
                   if(delivery||!cool)gtCoolSince=0;
                   else if(gtCoolSince==0)gtCoolSince=SystemClock.elapsedRealtime();
-                  boolean gt=!delivery&&cool&&SystemClock.elapsedRealtime()-gtCoolSince>=120000;
+                  boolean gt=!delivery&&cool&&(p.getBoolean("initialGT",false)||SystemClock.elapsedRealtime()-gtCoolSince>=120000);
+                  if(!cool||delivery||gt)p.edit().putBoolean("initialGT",false).apply();
                   String desired=gt?"GT permitido":"Equilibrado recomendado";
                   String previous=p.getString("gtAdvice","");
                   p.edit().putString("gtAdvice",desired).apply();
@@ -633,6 +635,32 @@ jobs:
                       nm.createNotificationChannel(new NotificationChannel("gt_adaptive","GT adaptativo",NotificationManager.IMPORTANCE_HIGH));
                       nm.notify(805,new Notification.Builder(c,"gt_adaptive").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(desired).setContentText(delivery?"Lote em andamento: selecione Equilibrado no assistente.":gt?"Resfriado: GT opcional no assistente.":"Aguarde resfriamento; mantenha Equilibrado.").setAutoCancel(true).build());
                   }
+              }
+              static String vitalLabel(Context c){return c.getSharedPreferences("THERMAL_LOCAL",0).getBoolean("adaptive",false)?"VITAL + GT: LIGADO (TOQUE PARA DESLIGAR)":"ATIVAR ALERTA VITAL + GT";}
+              static void toggleVital(Activity a){
+                  android.content.SharedPreferences p=a.getSharedPreferences("THERMAL_LOCAL",0);
+                  boolean on=!p.getBoolean("adaptive",false);
+                  p.edit().putBoolean("adaptive",on).putBoolean("delivery",false).putBoolean("initialGT",on).putLong("gtEpoch",SystemClock.elapsedRealtime()).remove("vitalSeen").remove("gtAdvice").apply();
+                  if(on){
+                      a.getSharedPreferences("YES_AUTO",0).edit().putString("mode","manual").apply();
+                      ThermalControl t=new ThermalControl(a);
+                      Intent b=a.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                      int raw=b==null?-1:b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,-1);
+                      PowerManager pm=a.getSystemService(PowerManager.class);
+                      t.adaptiveSample(raw,Build.VERSION.SDK_INT>=29?pm.getCurrentThermalStatus():-1);
+                      Toast.makeText(a,p.getString("gtAdvice","Aguardando leitura")+" — ajuste no assistente Realme",Toast.LENGTH_LONG).show();
+                  }else{
+                      a.getSystemService(NotificationManager.class).cancel(805);
+                      Toast.makeText(a,"Modo Vital desligado. Selecione Equilibrado no assistente.",Toast.LENGTH_LONG).show();
+                  }
+              }
+              static boolean vitalMatch(String text){
+                  if(text==null)return false;
+                  String normalized=java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","").toLowerCase(java.util.Locale.ROOT);
+                  return java.util.regex.Pattern.compile("\\bvital\\s*farma\\b").matcher(normalized).find();
+              }
+              static boolean allowsOffer(Context c,String text){
+                  return !c.getSharedPreferences("THERMAL_LOCAL",0).getBoolean("adaptive",false)||vitalMatch(text);
               }
               static void observeVital(Context c,String text){
                   android.content.SharedPreferences p=c.getSharedPreferences("THERMAL_LOCAL",0);
@@ -648,7 +676,7 @@ jobs:
                   TextView t=new TextView(a);l.addView(t);
                   Runnable refresh=()->t.setText((!p.getBoolean("adaptive",false)?"Modo Vital desligado":p.getBoolean("delivery",false)?"Lote Vital em andamento":"Aguardando Vital Farma")+" | "+p.getString("gtAdvice","Aguardando leitura")+"\nÚltima menção à Vital: "+(p.getLong("vitalSeen",0)==0?"nenhuma":new java.text.SimpleDateFormat("dd/MM HH:mm:ss",java.util.Locale.getDefault()).format(new java.util.Date(p.getLong("vitalSeen",0))))+"\nConfirme apenas lotes da Vital. A menção não comprova aceite. GT permanece manual.");
                   refresh.run();
-                  sw.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("adaptive",on).putBoolean("delivery",false).putLong("gtEpoch",SystemClock.elapsedRealtime()).remove("vitalSeen").remove("gtAdvice").apply();if(!on)a.getSystemService(NotificationManager.class).cancel(805);refresh.run();});
+                  sw.setEnabled(false);
                   Button start=new Button(a);start.setText("CONFIRMAR ACEITE — VITAL FARMA");l.addView(start);
                   start.setOnClickListener(v->{if(!p.getBoolean("adaptive",false)){Toast.makeText(a,"Ative o modo Vital primeiro",Toast.LENGTH_SHORT).show();return;}p.edit().putBoolean("delivery",true).putLong("gtEpoch",SystemClock.elapsedRealtime()).remove("gtAdvice").apply();refresh.run();Toast.makeText(a,"Selecione Equilibrado no assistente",Toast.LENGTH_LONG).show();});
                   Button end=new Button(a);end.setText("ÚLTIMA ENTREGA FINALIZADA");l.addView(end);
@@ -710,6 +738,7 @@ jobs:
                   CharSequence[] lines = e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
                   if (lines != null) for (CharSequence line : lines) full += " " + string(line);
                   ThermalControl.observeVital(this,full);
+                  if(!ThermalControl.allowsOffer(this,full))return;
                   Matcher m = MONEY.matcher(full);
                   if (!m.find()) { logYes("Valor não identificado"); return; }
 
@@ -825,6 +854,7 @@ jobs:
                   android.content.SharedPreferences p=getSharedPreferences("YES_AUTO",0);
                   if(!lower.contains("nova corrida") && !(lower.contains("aceitar") && lower.contains("recusar")))return;
                   ThermalControl.observeVital(this,t);
+                  if(!ThermalControl.allowsOffer(this,t))return;
                   Matcher m=Pattern.compile("R\\$\\s*([0-9]+(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+\\.[0-9]{2}|[0-9]+)").matcher(t);
                   if(!m.find()){p.edit().putString("screenLog","Oferta detectada; valor não acessível").apply();return;}
                   String raw=m.group(1); if(raw.contains(","))raw=raw.replace(".","").replace(",",".");
@@ -877,12 +907,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='3.6'" apk-info.txt
-          cp "$APK" YES-AUTO-v3.6.apk
+          grep -F "versionName='3.7'" apk-info.txt
+          cp "$APK" YES-AUTO-v3.7.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v3.6
-          path: YES-AUTO-v3.6.apk
+          name: YES-AUTO-v3.7
+          path: YES-AUTO-v3.7.apk
           if-no-files-found: error
