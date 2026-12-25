@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 28
-                  versionName '3.7'
+                  versionCode 29
+                  versionName '3.8'
               }
           }
           EOF
@@ -85,7 +85,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 3.7">
+                  android:label="YES-AUTO 3.8">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -152,7 +152,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 3.7 | compilação 28 | diagnóstico ativo");
+                  build.setText("Versão 3.8 | compilação 29 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -594,12 +594,15 @@ jobs:
                   String status=(raw<0?"Bateria indisponível":(raw/10f)+" °C")+" | estado térmico "+thermal;
                   p.edit().putString("status",status).apply();
                   adaptiveSample(raw,thermal);
-                  if(!p.getBoolean("enabled",false)){restore();coolSince=0;return;}
-                  if(hot){
+                  batterySample();
+                  int level=batteryPercent(c);
+                  boolean saving=p.getBoolean("adaptive",false)&&p.getBoolean("delivery",false)&&level>=0&&level<=40;
+                  if(!p.getBoolean("enabled",false)&&!saving){restore();coolSince=0;return;}
+                  if((hot&&p.getBoolean("enabled",false))||saving){
                       coolSince=0;
                       if(Settings.System.canWrite(c)&&Settings.System.getInt(c.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS_MODE,-1)==0){
                           int current=Settings.System.getInt(c.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,-1);
-                          int target=severe?90:140;
+                          int target=severe&&p.getBoolean("enabled",false)?90:140;
                           if(current>target&&(!p.contains("original")||current==p.getInt("applied",-2))){
                               if(!p.contains("original"))p.edit().putInt("original",current).commit();
                               p.edit().putInt("applied",target).commit();
@@ -607,7 +610,7 @@ jobs:
                                   p.edit().putString("action","Brilho reduzido automaticamente").apply();
                           }
                       }
-                      if(severe&&!p.getBoolean("warned",false)){
+                      if(severe&&p.getBoolean("enabled",false)&&!p.getBoolean("warned",false)){
                           NotificationManager nm=c.getSystemService(NotificationManager.class);
                           nm.createNotificationChannel(new NotificationChannel("thermal_guard","Proteção térmica",NotificationManager.IMPORTANCE_HIGH));
                           nm.notify(804,new Notification.Builder(c,"thermal_guard").setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("YES-AUTO: temperatura elevada").setContentText("Retire do sol, reduza o modo GT e interrompa a carga se necessário.").setAutoCancel(true).build());
@@ -622,10 +625,11 @@ jobs:
                   if(!p.getBoolean("adaptive",false)){gtCoolSince=0;return;}
                   long epoch=p.getLong("gtEpoch",0);if(epoch!=gtEpoch){gtEpoch=epoch;gtCoolSince=0;}
                   boolean delivery=p.getBoolean("delivery",false);
-                  boolean cool=raw>=0&&raw<=380&&thermal>=0&&thermal<=1;
+                  int level=batteryPercent(c);
+                  boolean cool=raw>=0&&raw<=380&&thermal>=0&&thermal<=1&&level>=20;
                   if(delivery||!cool)gtCoolSince=0;
                   else if(gtCoolSince==0)gtCoolSince=SystemClock.elapsedRealtime();
-                  boolean gt=!delivery&&cool&&(p.getBoolean("initialGT",false)||SystemClock.elapsedRealtime()-gtCoolSince>=120000);
+                  boolean gt=!delivery&&cool&&(p.getBoolean("initialGT",false)||"GT permitido".equals(p.getString("gtAdvice",""))||SystemClock.elapsedRealtime()-gtCoolSince>=120000);
                   if(!cool||delivery||gt)p.edit().putBoolean("initialGT",false).apply();
                   String desired=gt?"GT permitido":"Equilibrado recomendado";
                   String previous=p.getString("gtAdvice","");
@@ -633,8 +637,24 @@ jobs:
                   if(!desired.equals(previous)){
                       NotificationManager nm=c.getSystemService(NotificationManager.class);
                       nm.createNotificationChannel(new NotificationChannel("gt_adaptive","GT adaptativo",NotificationManager.IMPORTANCE_HIGH));
-                      nm.notify(805,new Notification.Builder(c,"gt_adaptive").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(desired).setContentText(delivery?"Lote em andamento: selecione Equilibrado no assistente.":gt?"Resfriado: GT opcional no assistente.":"Aguarde resfriamento; mantenha Equilibrado.").setAutoCancel(true).build());
+                      nm.notify(805,new Notification.Builder(c,"gt_adaptive").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(desired).setContentText(delivery?"Lote em andamento: selecione Equilibrado no assistente.":gt?"GT opcional no assistente.":level<20?"Bateria baixa ou indisponível: mantenha Equilibrado.":"Aguarde resfriamento; mantenha Equilibrado.").setAutoCancel(true).build());
                   }
+              }
+              static int batteryPercent(Context c){
+                  Intent b=c.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                  if(b==null)return -1;
+                  int n=b.getIntExtra(BatteryManager.EXTRA_LEVEL,-1), scale=b.getIntExtra(BatteryManager.EXTRA_SCALE,-1);
+                  return n<0||scale<=0?-1:100*n/scale;
+              }
+              void batterySample(){
+                  int level=batteryPercent(c);
+                  if(level<0)return;
+                  if(level>=15)p.edit().remove("batteryWarned").apply();
+                  if(level>=10||!p.getBoolean("adaptive",false)||p.getBoolean("batteryWarned",false))return;
+                  NotificationManager nm=c.getSystemService(NotificationManager.class);
+                  nm.createNotificationChannel(new NotificationChannel("battery_guard","Bateria baixa",NotificationManager.IMPORTANCE_HIGH));
+                  nm.notify(806,new Notification.Builder(c,"battery_guard").setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("Bateria abaixo de 10%").setContentText("Recarregue quando estiver em local seguro.").setAutoCancel(true).build());
+                  p.edit().putBoolean("batteryWarned",true).apply();
               }
               static String vitalLabel(Context c){return c.getSharedPreferences("THERMAL_LOCAL",0).getBoolean("adaptive",false)?"VITAL + GT: LIGADO (TOQUE PARA DESLIGAR)":"ATIVAR ALERTA VITAL + GT";}
               static void toggleVital(Activity a){
@@ -651,6 +671,7 @@ jobs:
                       Toast.makeText(a,p.getString("gtAdvice","Aguardando leitura")+" — ajuste no assistente Realme",Toast.LENGTH_LONG).show();
                   }else{
                       a.getSystemService(NotificationManager.class).cancel(805);
+                      a.getSystemService(NotificationManager.class).cancel(806);
                       Toast.makeText(a,"Modo Vital desligado. Selecione Equilibrado no assistente.",Toast.LENGTH_LONG).show();
                   }
               }
@@ -674,7 +695,7 @@ jobs:
                   LinearLayout l=new LinearLayout(a);l.setOrientation(1);l.setPadding(24,16,24,16);
                   Switch sw=new Switch(a);sw.setText("Ativar modo Vital Farma");sw.setChecked(p.getBoolean("adaptive",false));l.addView(sw);
                   TextView t=new TextView(a);l.addView(t);
-                  Runnable refresh=()->t.setText((!p.getBoolean("adaptive",false)?"Modo Vital desligado":p.getBoolean("delivery",false)?"Lote Vital em andamento":"Aguardando Vital Farma")+" | "+p.getString("gtAdvice","Aguardando leitura")+"\nÚltima menção à Vital: "+(p.getLong("vitalSeen",0)==0?"nenhuma":new java.text.SimpleDateFormat("dd/MM HH:mm:ss",java.util.Locale.getDefault()).format(new java.util.Date(p.getLong("vitalSeen",0))))+"\nConfirme apenas lotes da Vital. A menção não comprova aceite. GT permanece manual.");
+                  Runnable refresh=()->t.setText((!p.getBoolean("adaptive",false)?"Modo Vital desligado":p.getBoolean("delivery",false)?"Lote Vital em andamento":"Aguardando Vital Farma")+" | "+p.getString("gtAdvice","Aguardando leitura")+"\nÚltima menção à Vital: "+(p.getLong("vitalSeen",0)==0?"nenhuma":new java.text.SimpleDateFormat("dd/MM HH:mm:ss",java.util.Locale.getDefault()).format(new java.util.Date(p.getLong("vitalSeen",0))))+"\nBateria: "+batteryPercent(a)+"% | Economia durante lote até 40%; GT não recomendado abaixo de 20%. Brilho exige permissão e modo manual. Hertz e GT permanecem manuais.\nConfirme apenas lotes da Vital.");
                   refresh.run();
                   sw.setEnabled(false);
                   Button start=new Button(a);start.setText("CONFIRMAR ACEITE — VITAL FARMA");l.addView(start);
@@ -907,12 +928,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='3.7'" apk-info.txt
-          cp "$APK" YES-AUTO-v3.7.apk
+          grep -F "versionName='3.8'" apk-info.txt
+          cp "$APK" YES-AUTO-v3.8.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v3.7
-          path: YES-AUTO-v3.7.apk
+          name: YES-AUTO-v3.8
+          path: YES-AUTO-v3.8.apk
           if-no-files-found: error
