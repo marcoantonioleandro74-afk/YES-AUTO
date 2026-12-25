@@ -62,8 +62,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 32
-                  versionName '4.1'
+                  versionCode 33
+                  versionName '4.2'
               }
           }
           dependencies { implementation 'com.google.mlkit:text-recognition:16.0.1' }
@@ -86,7 +86,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 4.1">
+                  android:label="YES-AUTO 4.2">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -153,7 +153,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 4.1 | compilação 32 | diagnóstico ativo");
+                  build.setText("Versão 4.2 | compilação 33 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -454,7 +454,7 @@ jobs:
           
           public class CaixaActivity extends Activity {
               LinearLayout root, list;
-              EditText lote, pedido, valor, recebido, obs, original;
+              EditText lote, pedido, valor, recebido, obs, original, customer, address, phone;
               String attachmentOrder="";
               JSONArray audit=new JSONArray();
               Spinner forma;
@@ -478,6 +478,7 @@ jobs:
                   pedido=field("Número do pedido",false);original=field("Valor original antes de desconto (opcional)",true);valor=field("Valor a cobrar (R$)",true);
                   forma=new Spinner(this);forma.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,formas));root.addView(forma);
                   recebido=field("Dinheiro recebido (R$)",true);obs=field("Observações / referência / texto da comanda",false);
+                  customer=field("Nome do cliente (opcional)",false);address=field("Endereço e complemento (opcional)",false);phone=field("Telefone (opcional)",false);phone.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
                   button("ADICIONAR ENTREGA",()->add());
                   button("INTERPRETAR MENSAGEM DO CHAT",()->chatDraft());
                   button("PREPARAR FECHAMENTO VITAL",()->{render();new AlertDialog.Builder(this).setTitle("Conferência — não arquivado").setMessage(report+"\nConfira todos os pedidos, retornos, pagamentos mistos e dinheiro físico antes de arquivar.").setPositiveButton("OK",null).show();});
@@ -519,8 +520,8 @@ jobs:
                   String id=pedido.getText().toString().trim();if(id.isEmpty())throw new IllegalArgumentException();
                   for(int j=0;j<rows.length();j++)if(id.equals(rows.getJSONObject(j).optString("id"))) {pedido.setError("Pedido já lançado");return;}
                   long v=cents(valor.getText().toString());int pos=forma.getSelectedItemPosition();int f=new int[]{0,4,2,3,6,7}[pos];long p=f==0?cents(recebido.getText().toString()):v;
-                  JSONObject o=new JSONObject();o.put("id",id);o.put("v",v);o.put("p",p);o.put("f",f);o.put("obs",obs.getText().toString());long orig=original.getText().toString().trim().isEmpty()?v:cents(original.getText().toString());if(orig<v)throw new IllegalArgumentException();o.put("original",orig);o.put("time",System.currentTimeMillis());o.put("uid",java.util.UUID.randomUUID().toString());rows.put(o);save();render();
-                  pedido.setText("");original.setText("");valor.setText("");recebido.setText("");obs.setText("");
+                  JSONObject o=new JSONObject();o.put("id",id);o.put("customer",customer.getText().toString().trim());o.put("address",address.getText().toString().trim());o.put("phone",phone.getText().toString().trim());o.put("v",v);o.put("p",p);o.put("f",f);o.put("obs",obs.getText().toString());long orig=original.getText().toString().trim().isEmpty()?v:cents(original.getText().toString());if(orig<v)throw new IllegalArgumentException();o.put("original",orig);o.put("time",System.currentTimeMillis());o.put("uid",java.util.UUID.randomUUID().toString());rows.put(o);save();render();
+                  pedido.setText("");original.setText("");valor.setText("");recebido.setText("");obs.setText("");customer.setText("");address.setText("");phone.setText("");
               }catch(Exception e){Toast.makeText(this,"Confira número do pedido e valores",Toast.LENGTH_LONG).show();}}
               @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("attachmentOrder",attachmentOrder);}
               @Override protected void onRestoreInstanceState(Bundle b){super.onRestoreInstanceState(b);attachmentOrder=b.getString("attachmentOrder","");}
@@ -550,12 +551,28 @@ jobs:
                           new AlertDialog.Builder(this).setTitle("Auditoria de comprovante").setView(panel).setNegativeButton("Pendente",null).setPositiveButton("Conferir",(d,w)->{
                               try{long actual=cents(field.getText().toString()),expected=order.optLong("v"),diff=actual-expected;
                                   boolean current=false;for(int j=0;j<rows.length();j++)if(rows.optJSONObject(j)==order)current=true;if(!current)throw new Exception();
-                                  proof.put("checkedAmount",actual);proof.put("expectedAmount",expected);proof.put("difference",diff);proof.put("checkedTime",System.currentTimeMillis());save();render();
+                                  proof.put("checkedAmount",actual);proof.put("expectedAmount",expected);proof.put("difference",diff);proof.put("checkedTime",System.currentTimeMillis());if(diff!=0){order.put("occState",0);order.put("occStatus","Aguardando orientação");}save();render();
                                   new AlertDialog.Builder(this).setTitle(diff==0?"Valor confere":diff<0?"Recebimento a menos":"Recebimento a mais").setMessage("Esperado: "+money(expected)+"\nComprovante confirmado: "+money(actual)+"\nDiferença: "+money(diff)+"\nNão altera o lançamento financeiro automaticamente.").setPositiveButton("OK",null).show();
                               }catch(Exception ex){Toast.makeText(this,"Valor inválido ou pedido indisponível",Toast.LENGTH_LONG).show();}
                           }).show();
                       }).addOnFailureListener(e->Toast.makeText(this,"OCR indisponível; confira manualmente",Toast.LENGTH_LONG).show()).addOnCompleteListener(task->{reader.close();bitmap.recycle();});
                   }catch(Exception e){Toast.makeText(this,"Não foi possível analisar a imagem",Toast.LENGTH_LONG).show();}
+              }
+              void occurrence(JSONObject o){
+                  LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,12,24,12);
+                  EditText[] fields=new EditText[4];String[] keys={"customer","address","phone","resolution"};String[] hints={"Cliente","Endereço e complemento","Telefone","Motivo / orientação da loja"};
+                  for(int i=0;i<4;i++){fields[i]=new EditText(this);fields[i].setHint(hints[i]);fields[i].setText(o.optString(keys[i]));panel.addView(fields[i]);}
+                  fields[2].setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+                  String[] states={"Aguardando orientação","Cancelamento informado — conferir","Retorno necessário","Novo pagamento — conferir","Regularizado pela loja — conferir"};
+                  Spinner state=new Spinner(this);state.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,states));state.setSelection(Math.max(0,Math.min(states.length-1,o.optInt("occState",0))));panel.addView(state);
+                  new AlertDialog.Builder(this).setTitle("Ocorrência — pedido "+o.optString("id")).setView(panel).setNegativeButton("Cancelar",null).setPositiveButton("Salvar e revisar",(d,w)->{
+                      try{JSONArray log=o.optJSONArray("occLog");if(log==null)log=new JSONArray();JSONObject entry=new JSONObject();entry.put("time",System.currentTimeMillis());entry.put("previous",o.optInt("occState",-1));entry.put("status",states[state.getSelectedItemPosition()]);entry.put("note",fields[3].getText().toString());log.put(entry);o.put("occLog",log);for(int i=0;i<4;i++)o.put(keys[i],fields[i].getText().toString().trim());o.put("occState",state.getSelectedItemPosition());o.put("occStatus",states[state.getSelectedItemPosition()]);save();render();
+                          StringBuilder msg=new StringBuilder("OCORRÊNCIA FINANCEIRA\nPedido: "+o.optString("id")+"\nCliente: "+o.optString("customer")+"\nEndereço: "+o.optString("address")+"\nTelefone: "+o.optString("phone")+"\nValor esperado: "+money(o.optLong("v"))+"\nSituação: "+o.optString("occStatus")+"\nMotivo: "+o.optString("resolution"));
+                          JSONArray proofs=o.optJSONArray("proof");if(proofs!=null)for(int k=0;k<proofs.length();k++){JSONObject pr=proofs.optJSONObject(k);if(pr!=null&&pr.has("checkedAmount"))msg.append("\nComprovante ").append(k+1).append(": ").append(money(pr.optLong("checkedAmount"))).append(" | diferença ").append(money(pr.optLong("difference")));}
+                          msg.append("\nConferir cancelamentos e novo pagamento antes do acerto.");
+                          new AlertDialog.Builder(this).setTitle("Revisar dados antes de compartilhar com a loja").setMessage(msg.toString()).setNegativeButton("Fechar",null).setPositiveButton("Compartilhar",(x,y)->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,msg.toString());startActivity(Intent.createChooser(i,"Enviar à loja"));}).show();
+                      }catch(Exception e){Toast.makeText(this,"Falha ao salvar ocorrência",Toast.LENGTH_LONG).show();}
+                  }).show();
               }
               void showProof(JSONObject o){JSONArray a=o.optJSONArray("proof");if(a==null||a.length()==0){new AlertDialog.Builder(this).setMessage("Nenhum comprovante").setPositiveButton("OK",null).show();return;}String[] names=new String[a.length()];for(int i=0;i<a.length();i++)names[i]="Imagem "+(i+1)+" • "+date(a.optJSONObject(i).optLong("time"));new AlertDialog.Builder(this).setTitle("Comprovantes").setItems(names,(d,i)->{try{java.io.File f=new java.io.File(new java.io.File(getFilesDir(),"proof"),a.getJSONObject(i).getString("file"));android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(f.getPath(),opt);opt.inSampleSize=1;while(Math.max(opt.outWidth,opt.outHeight)/opt.inSampleSize>1800)opt.inSampleSize*=2;opt.inJustDecodeBounds=false;ImageView img=new ImageView(this);img.setAdjustViewBounds(true);img.setImageBitmap(android.graphics.BitmapFactory.decodeFile(f.getPath(),opt));new AlertDialog.Builder(this).setView(img).setPositiveButton("Fechar",null).show();}catch(Exception e){Toast.makeText(this,"Imagem indisponível",Toast.LENGTH_LONG).show();}}).show();}
               String date(long t){return new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(new java.util.Date(t));}
@@ -570,8 +587,10 @@ jobs:
                       if(f==0){cash+=Math.min(v,p);change+=Math.max(0,p-v);missing+=Math.max(0,v-p);line+=" | recebido "+money(p)+" | troco "+money(Math.max(0,p-v))+" | falta "+money(Math.max(0,v-p));}
                       line+=" | original "+money(o.optLong("original",v))+" | desconto "+money(o.optLong("original",v)-v);
                       JSONArray checked=o.optJSONArray("proof");if(checked!=null)for(int k=0;k<checked.length();k++){JSONObject pr=checked.optJSONObject(k);if(pr!=null&&pr.has("checkedAmount"))line+=" | comprovante conferido "+money(pr.optLong("checkedAmount"))+" | diferença "+money(pr.optLong("difference"));}
+                      if(o.has("occStatus"))line+=" | ocorrência: "+o.optString("occStatus")+" | "+o.optString("resolution");
                       b.append(line).append('\n').append(o.optString("obs")).append('\n');TextView t=new TextView(this);t.setText(line+"\n"+o.optString("obs"));list.addView(t);
                       if(!o.has("uid"))try{o.put("uid",java.util.UUID.randomUUID().toString());}catch(Exception ignored){}
+                      Button occ=new Button(this);occ.setText("OCORRÊNCIA / DADOS DO CLIENTE");list.addView(occ);occ.setOnClickListener(x->occurrence(o));
                       Button photo=new Button(this);photo.setText("ANEXAR FOTO / PRINT");list.addView(photo);photo.setOnClickListener(x->{attachmentOrder=o.optString("uid");Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.setType("image/*");pick.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(pick,401);});
                       Button view=new Button(this);view.setText("VER COMPROVANTES");list.addView(view);view.setOnClickListener(x->showProof(o));
                       final int idx=j;Button del=new Button(this);del.setText("Remover pedido "+o.optString("id"));list.addView(del);del.setOnClickListener(x->new AlertDialog.Builder(this).setMessage("Remover este pedido?").setNegativeButton("Cancelar",null).setPositiveButton("Remover",(d,w)->{try{JSONObject removed=rows.getJSONObject(idx);JSONObject entry=new JSONObject();entry.put("removed",removed);entry.put("time",System.currentTimeMillis());audit.put(entry);rows.remove(idx);save();render();}catch(Exception e){Toast.makeText(this,"Falha ao registrar remoção",Toast.LENGTH_LONG).show();}}).show());
@@ -992,12 +1011,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='4.1'" apk-info.txt
-          cp "$APK" YES-AUTO-v4.1.apk
+          grep -F "versionName='4.2'" apk-info.txt
+          cp "$APK" YES-AUTO-v4.2.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v4.1
-          path: YES-AUTO-v4.1.apk
+          name: YES-AUTO-v4.2
+          path: YES-AUTO-v4.2.apk
           if-no-files-found: error
