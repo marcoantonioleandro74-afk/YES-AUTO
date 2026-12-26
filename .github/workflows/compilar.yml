@@ -64,8 +64,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 37
-                  versionName '4.6'
+                  versionCode 38
+                  versionName '4.7'
               }
           }
           dependencies { implementation 'com.google.mlkit:text-recognition:16.0.1' }
@@ -83,12 +83,12 @@ jobs:
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
               <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-              <queries><package android:name="com.maisentregas.entregador.v2.yesentregaseservicos"/><package android:name="com.nu.production"/><package android:name="br.com.gabba.Caixa"/><package android:name="br.gov.caixa.tem"/></queries>
+              <queries><package android:name="com.maisentregas.entregador.v2.yesentregaseservicos"/><package android:name="com.nu.production"/><package android:name="br.com.gabba.Caixa"/><package android:name="br.gov.caixa.tem"/><package android:name="com.mercadopago.wallet"/></queries>
               <application
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 4.6">
+                  android:label="YES-AUTO 4.7">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -132,8 +132,8 @@ jobs:
 
           public class MainActivity extends Activity {
               void bankMode(){
-                  String[] names={"Nubank","CAIXA","CAIXA Tem","Outro banco — abrir manualmente"};
-                  String[] packages={"com.nu.production","br.com.gabba.Caixa","br.gov.caixa.tem",""};
+                  String[] names={"Nubank","CAIXA","CAIXA Tem","Mercado Pago — opcional","Outro banco — abrir manualmente"};
+                  String[] packages={"com.nu.production","br.com.gabba.Caixa","br.gov.caixa.tem","com.mercadopago.wallet",""};
                   new android.app.AlertDialog.Builder(this).setTitle("Escolha o banco").setItems(names,(d,i)->confirmBank(packages[i])).setNegativeButton("Cancelar",null).show();
               }
               void confirmBank(String pkg){
@@ -179,7 +179,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 4.6 | compilação 36 | diagnóstico ativo");
+                  build.setText("Versão 4.7 | compilação 36 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -1065,12 +1065,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='4.6'" apk-info.txt
-          cp "$APK" YES-AUTO-v4.6.apk
+          grep -F "versionName='4.7'" apk-info.txt
+          cp "$APK" YES-AUTO-v4.7.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v4.6
-          path: YES-AUTO-v4.6.apk
+          name: YES-AUTO-v4.7
+          path: YES-AUTO-v4.7.apk
           if-no-files-found: error
