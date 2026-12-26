@@ -64,8 +64,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 36
-                  versionName '4.5'
+                  versionCode 37
+                  versionName '4.6'
               }
           }
           dependencies { implementation 'com.google.mlkit:text-recognition:16.0.1' }
@@ -83,12 +83,12 @@ jobs:
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
               <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-              <queries><package android:name="com.maisentregas.entregador.v2.yesentregaseservicos"/><package android:name="com.nu.production"/></queries>
+              <queries><package android:name="com.maisentregas.entregador.v2.yesentregaseservicos"/><package android:name="com.nu.production"/><package android:name="br.com.gabba.Caixa"/><package android:name="br.gov.caixa.tem"/></queries>
               <application
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 4.5">
+                  android:label="YES-AUTO 4.6">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -132,22 +132,28 @@ jobs:
 
           public class MainActivity extends Activity {
               void bankMode(){
+                  String[] names={"Nubank","CAIXA","CAIXA Tem","Outro banco — abrir manualmente"};
+                  String[] packages={"com.nu.production","br.com.gabba.Caixa","br.gov.caixa.tem",""};
+                  new android.app.AlertDialog.Builder(this).setTitle("Escolha o banco").setItems(names,(d,i)->confirmBank(packages[i])).setNegativeButton("Cancelar",null).show();
+              }
+              void confirmBank(String pkg){
                   new android.app.AlertDialog.Builder(this).setTitle("Modo Banco").setMessage("A leitura de tela da Yes será desligada. As notificações e o caixa continuam disponíveis. Reative a leitura manualmente após usar o banco.").setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->{
                       ScreenMonitor.stopForBank();
-                      waitBank(0);
+                      waitBank(0,pkg);
                   }).show();
               }
-              void waitBank(int attempt){
+              void waitBank(int attempt,String pkg){
                   android.view.accessibility.AccessibilityManager am=getSystemService(android.view.accessibility.AccessibilityManager.class);
                   boolean enabled=ScreenMonitor.connected;
                   if(am!=null)for(android.accessibilityservice.AccessibilityServiceInfo info:am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)){
                       android.content.pm.ServiceInfo si=info.getResolveInfo().serviceInfo;
                       if(getPackageName().equals(si.packageName)&&ScreenMonitor.class.getName().equals(si.name))enabled=true;
                   }
-                  if(enabled){if(attempt<20){handler.postDelayed(()->waitBank(attempt+1),250);return;}new android.app.AlertDialog.Builder(this).setMessage("Não foi possível confirmar a desativação. Desligue a leitura manualmente antes de abrir o banco.").setPositiveButton("Configurações",(d,w)->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))).setNegativeButton("Cancelar",null).show();return;}
+                  if(enabled){if(attempt<20){handler.postDelayed(()->waitBank(attempt+1,pkg),250);return;}new android.app.AlertDialog.Builder(this).setMessage("Não foi possível confirmar a desativação. Desligue a leitura manualmente antes de abrir o banco.").setPositiveButton("Configurações",(d,w)->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))).setNegativeButton("Cancelar",null).show();return;}
                   if(isFinishing()||isDestroyed())return;
-                  Intent bank=getPackageManager().getLaunchIntentForPackage("com.nu.production");
-                  if(bank!=null)startActivity(bank);else Toast.makeText(this,"Nubank não localizado. Abra pelo ícone do banco.",Toast.LENGTH_LONG).show();
+                  if(pkg.isEmpty()){Toast.makeText(this,"Leitura desligada. Abra seu banco pelo ícone.",Toast.LENGTH_LONG).show();return;}
+                  Intent bank=getPackageManager().getLaunchIntentForPackage(pkg);
+                  if(bank!=null)startActivity(bank);else Toast.makeText(this,"Banco não localizado. Abra pelo ícone do banco.",Toast.LENGTH_LONG).show();
               }
               EditText valor;
               TextView status, diagnostico, homeStatus, homeCash;
@@ -173,7 +179,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 4.5 | compilação 36 | diagnóstico ativo");
+                  build.setText("Versão 4.6 | compilação 36 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -186,7 +192,7 @@ jobs:
                   homeStatus=card(home,"Monitoramento");
                   Button vital=new Button(this);vital.setText("MODO VITAL FARMA — LIGAR / DESLIGAR");styleButton(vital,true);home.addView(vital);vital.setOnClickListener(v->{ThermalControl.toggleVital(this);vital.setText(ThermalControl.vitalLabel(this));});vital.setText(ThermalControl.vitalLabel(this));
                   Button vitalLot=new Button(this);vitalLot.setText("LOTE VITAL — ACEITE / FINALIZAÇÃO");home.addView(vitalLot);vitalLot.setOnClickListener(v->ThermalControl.adaptiveDialog(this));
-                  Button bank=new Button(this);bank.setText("ABRIR NUBANK — MODO BANCO");home.addView(bank);bank.setOnClickListener(v->bankMode());
+                  Button bank=new Button(this);bank.setText("MODO BANCO UNIVERSAL");home.addView(bank);bank.setOnClickListener(v->bankMode());
                   Button privacy=new Button(this);privacy.setText("REATIVAR LEITURA — MODO ENTREGADOR");home.addView(privacy);privacy.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
                   TextView notice=new TextView(this);notice.setText("A leitura é exclusiva da Yes. Bancos podem exigir que o serviço esteja desligado. Siga as orientações do banco.");home.addView(notice);
                   homeCash=card(home,"Caixa do lote atual");
@@ -1059,12 +1065,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='4.5'" apk-info.txt
-          cp "$APK" YES-AUTO-v4.5.apk
+          grep -F "versionName='4.6'" apk-info.txt
+          cp "$APK" YES-AUTO-v4.6.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v4.5
-          path: YES-AUTO-v4.5.apk
+          name: YES-AUTO-v4.6
+          path: YES-AUTO-v4.6.apk
           if-no-files-found: error
