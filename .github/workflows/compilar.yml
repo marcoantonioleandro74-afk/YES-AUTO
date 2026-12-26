@@ -64,8 +64,8 @@ jobs:
                   applicationId 'br.prototipo.simauto'
                   minSdk 26
                   targetSdk 35
-                  versionCode 34
-                  versionName '4.3'
+                  versionCode 35
+                  versionName '4.4'
               }
           }
           dependencies { implementation 'com.google.mlkit:text-recognition:16.0.1' }
@@ -88,7 +88,7 @@ jobs:
                   android:allowBackup="false"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:icon="@drawable/yes_icon"
-                  android:label="YES-AUTO 4.3">
+                  android:label="YES-AUTO 4.4">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -155,7 +155,7 @@ jobs:
                   titulo.setTypeface(null, Typeface.BOLD);
                   tela.addView(titulo);
                   TextView build = new TextView(this);
-                  build.setText("Versão 4.3 | compilação 34 | diagnóstico ativo");
+                  build.setText("Versão 4.4 | compilação 35 | diagnóstico ativo");
                   tela.addView(build);
 
                   TextView subtitulo = new TextView(this);
@@ -326,7 +326,7 @@ jobs:
               private void atualizarStatus() {
                   if (status == null) return;
                   android.content.SharedPreferences p = getSharedPreferences("YES_AUTO",0);
-                  if (diagnostico != null) diagnostico.setText("Leitura de tela: "+(ScreenMonitor.connected?"CONECTADA":"DESCONECTADA")+"\nÚltima leitura: "+p.getString("screenLog","Nenhuma")+"\nConexão real: " + (NotificationMonitorService.connected ? "CONECTADO" : "DESCONECTADO") + "\nEventos recebidos: " + p.getInt("count",0) + "\nÚltima origem: " + p.getString("lastSource","Nenhuma") + "\n\nÚltimo evento Yes:\n" + p.getString("lastYes","Nenhum"));
+                  if (diagnostico != null) diagnostico.setText("Leitura de tela: "+(ScreenMonitor.connected?"CONECTADA":"DESCONECTADA")+"\nÚltima leitura: "+p.getString("screenLog","Nenhuma")+"\n"+p.getString("offerSummary","Sem oferta analisada")+"\nConexão real: " + (NotificationMonitorService.connected ? "CONECTADO" : "DESCONECTADO") + "\nEventos recebidos: " + p.getInt("count",0) + "\nÚltima origem: " + p.getString("lastSource","Nenhuma") + "\n\nÚltimo evento Yes:\n" + p.getString("lastYes","Nenhum"));
                   if(homeStatus!=null){boolean active=!"off".equals(p.getString("mode","manual"));homeStatus.setText("Monitoramento: "+(active?"habilitado":"desativado")+"\nNotificações: "+(NotificationMonitorService.connected?"conectadas":"desconectadas")+"\nLeitura de tela: "+(ScreenMonitor.connected?"conectada":"desconectada")+"\nValor mínimo: R$ "+p.getString("valor","8"));homeStatus.setTextColor(active&&NotificationMonitorService.connected&&ScreenMonitor.connected?0xff4ade80:0xffffb454);}
                   if(homeCash!=null){try{org.json.JSONArray a=new org.json.JSONArray(getSharedPreferences("CAIXA_LOCAL",0).getString("rows","[]"));long total=0;for(int i=0;i<a.length();i++)total+=a.getJSONObject(i).optLong("v");homeCash.setText("Lote atual • "+a.length()+" pedidos\n"+java.text.NumberFormat.getCurrencyInstance(new java.util.Locale("pt","BR")).format(java.math.BigDecimal.valueOf(total,2)));}catch(Exception e){homeCash.setText("Caixa do lote atual indisponível");}}
                   String enabled = Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
@@ -943,6 +943,29 @@ jobs:
                   if(root!=null){try{inspect(root);}finally{root.recycle();}}
 
               }
+              private String offerSummary(String text){
+                  String t=text.replaceAll("\\s+"," ");
+                  Matcher id=Pattern.compile("(?i)corrida\\s*#?\\s*(?:\\.{2,}|…)?\\s*(\\d{3,})").matcher(t);
+                  Matcher price=Pattern.compile("(?i)variável\\s+entregador\\s*R\\$\\s*([0-9]+(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+[.,][0-9]{2})").matcher(t);
+                  Matcher pickup=Pattern.compile("(?i)(\\d+(?:[.,]\\d+)?)\\s*km\\s*até\\s+a\\s+coleta").matcher(t);
+                  Matcher route=Pattern.compile("(?i)(\\d+(?:[.,]\\d+)?)\\s*km\\s*percurso").matcher(t);
+                  Matcher stops=Pattern.compile("(?i)(\\d+)\\s*paradas").matcher(t);
+                  Matcher duration=Pattern.compile("(?i)percurso\\s*[·•-]?\\s*(\\d+)\\s*min").matcher(t);
+                  StringBuilder out=new StringBuilder("Oferta — leitura parcial");
+                  if(id.find())out.append("\nReferência visível: ").append(id.group(1));
+                  double a=-1,b=-1,v=-1;
+                  try{if(price.find()){String x=price.group(1);v=Double.parseDouble(x.contains(",")?x.replace(".","").replace(",","."):x);out.append(String.format(new Locale("pt","BR"),"\nRemuneração: R$ %.2f",v));}
+                  if(pickup.find()){a=Double.parseDouble(pickup.group(1).replace(",","."));out.append(String.format(new Locale("pt","BR"),"\nAté coleta: %.1f km",a));}
+                  if(route.find()){b=Double.parseDouble(route.group(1).replace(",","."));out.append(String.format(new Locale("pt","BR"),"\nPercurso: %.1f km",b));}
+                  if(a>=0&&b>=0){out.append(String.format(new Locale("pt","BR"),"\nTotal estimado: %.1f km",a+b));if(v>=0&&a+b>0)out.append(String.format(new Locale("pt","BR")," | R$ %.2f/km",v/(a+b)));}
+                  }catch(Exception ignored){}
+                  if(stops.find())out.append("\nParadas informadas: ").append(stops.group(1));
+                  if(duration.find())out.append("\nTempo informado: ").append(duration.group(1)).append(" min");
+                  Matcher types=Pattern.compile("(?i)\\b(coleta|entrega|retorno)\\s+(?=(?:av\\.|avenida|r\\.|rua|travessa|alameda|praça)\\s)").matcher(t);
+                  int c=0,d=0,r=0;while(types.find()){String k=types.group(1).toLowerCase(Locale.ROOT);if(k.equals("coleta"))c++;else if(k.equals("entrega"))d++;else r++;}
+                  out.append("\nRótulos de paradas visíveis (podem repetir): coleta ").append(c).append(", entrega ").append(d).append(", retorno ").append(r);
+                  return out.toString();
+              }
               private void inspect(AccessibilityNodeInfo root){
                   if(root.getPackageName()==null || !isYes(root.getPackageName().toString()))return;
                   StringBuilder b=new StringBuilder();
@@ -959,6 +982,8 @@ jobs:
                       }
                   }
                   if(!lower.contains("nova corrida") && !(lower.contains("aceitar") && lower.contains("recusar")))return;
+                  String summary=offerSummary(t);
+                  p.edit().putString("offerSummary",summary).apply();
                   ThermalControl.observeVital(this,t);
                   if(!ThermalControl.allowsOffer(this,t))return;
                   Matcher m=Pattern.compile("R\\$\\s*([0-9]+(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+\\.[0-9]{2}|[0-9]+)").matcher(t);
@@ -1013,12 +1038,12 @@ jobs:
         run: |
           APK=signed.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-info.txt
-          grep -F "versionName='4.3'" apk-info.txt
-          cp "$APK" YES-AUTO-v4.3.apk
+          grep -F "versionName='4.4'" apk-info.txt
+          cp "$APK" YES-AUTO-v4.4.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: YES-AUTO-v4.3
-          path: YES-AUTO-v4.3.apk
+          name: YES-AUTO-v4.4
+          path: YES-AUTO-v4.4.apk
           if-no-files-found: error
